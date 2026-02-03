@@ -25,6 +25,7 @@ Full-stack TypeScript admin dashboard built with Next.js 14 (App Router), Prisma
 ### Key Files
 - `lib/db.ts` - Prisma client singleton
 - `lib/redis.ts` - Redis client with caching helpers
+- `lib/config.ts` - Environment variable validation and config loader
 - `core/models/index.ts` - TypeScript interfaces for Product, Order, Customer
 - `connectors/shopify/index.ts` - Shopify API adapter scaffold
 
@@ -39,19 +40,30 @@ npm run db:generate  # Regenerate Prisma client
 
 ## Environment Variables
 
-### Required (Auto-configured)
-- DATABASE_URL - PostgreSQL connection
+See `.env.example` for all available variables. Config is validated at startup via `lib/config.ts`.
+
+### Required
+- DATABASE_URL - PostgreSQL connection (auto-configured)
 
 ### Optional
 - REDIS_URL - Redis connection for caching
-- SHOPIFY_SHOP_DOMAIN - Shopify store domain
-- SHOPIFY_ACCESS_TOKEN - Shopify API token
+- APP_URL - Application URL
+- SESSION_SECRET - Session encryption secret
+- SHOPIFY_API_KEY - Shopify API key
+- SHOPIFY_API_SECRET - Shopify API secret
+- SHOPIFY_SCOPES - Shopify OAuth scopes
+- SHOPIFY_WEBHOOK_SECRET - Shopify webhook verification secret
 
 ## User Preferences
 
 (None recorded yet)
 
 ## Recent Changes
+
+- 2026-02-03: Added config loader with env validation
+  - Created .env.example with all environment variables
+  - Added lib/config.ts for startup validation
+  - Prints friendly error messages for missing required vars
 
 - 2026-02-03: Initial scaffold created
   - Set up Next.js 14 with App Router
