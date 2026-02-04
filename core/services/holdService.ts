@@ -182,3 +182,8 @@ export const holdService = {
     return { releasedCount }
   },
 }
+
+export async function cleanupExpiredHolds(source?: string) {
+  const result = await holdService.cleanupExpiredHolds(source)
+  return result.releasedCount
+}

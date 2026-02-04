@@ -1,6 +1,8 @@
-import { cookies } from 'next/headers'
 import { prisma } from '@/lib/db'
 import { UserRole } from '@prisma/client'
+import { getSession, createSession, destroySession } from './session'
+import bcrypt from 'bcryptjs'
+import { logger } from './logger'
 
 export type SessionUser = {
   id: string
@@ -9,19 +11,77 @@ export type SessionUser = {
 }
 
 export async function getCurrentUser(): Promise<SessionUser | null> {
-  const cookieStore = await cookies()
-  const userId = cookieStore.get('user_id')?.value
+  const session = await getSession()
 
-  if (!userId) {
+  if (!session.isLoggedIn || !session.userId) {
     return null
   }
 
   const user = await prisma.user.findUnique({
-    where: { id: userId },
+    where: { id: session.userId },
     select: { id: true, email: true, role: true },
   })
 
   return user
+}
+
+export async function login(email: string, password: string): Promise<{ success: boolean; error?: string }> {
+  const user = await prisma.user.findUnique({
+    where: { email },
+  })
+
+  if (!user || !user.passwordHash) {
+    logger.auth('login_failed', undefined, false)
+    return { success: false, error: 'Invalid email or password' }
+  }
+
+  const isValid = await bcrypt.compare(password, user.passwordHash)
+
+  if (!isValid) {
+    logger.auth('login_failed', user.id, false)
+    return { success: false, error: 'Invalid email or password' }
+  }
+
+  await createSession(user.id, user.email, user.role)
+  logger.auth('login', user.id)
+  
+  return { success: true }
+}
+
+export async function logout(): Promise<void> {
+  const session = await getSession()
+  const userId = session.userId
+  await destroySession()
+  logger.auth('logout', userId)
+}
+
+export async function register(
+  email: string,
+  password: string,
+  name?: string
+): Promise<{ success: boolean; error?: string; userId?: string }> {
+  const existing = await prisma.user.findUnique({
+    where: { email },
+  })
+
+  if (existing) {
+    return { success: false, error: 'Email already registered' }
+  }
+
+  const passwordHash = await bcrypt.hash(password, 10)
+
+  const user = await prisma.user.create({
+    data: {
+      email,
+      passwordHash,
+      name,
+      role: 'STAFF',
+    },
+  })
+
+  logger.auth('register', user.id)
+  
+  return { success: true, userId: user.id }
 }
 
 export async function requireAuth(): Promise<SessionUser> {

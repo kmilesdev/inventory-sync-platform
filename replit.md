@@ -67,6 +67,17 @@ See `.env.example` for all available variables. Config is validated at startup v
 
 ## Recent Changes
 
+- 2026-02-04: Added auth, rate limiting, jobs, and logging
+  - Session-based authentication with iron-session
+  - Login page at /login with bcrypt password hashing
+  - User model extended with passwordHash and name fields
+  - Webhook replay protection via Redis (24-hour deduplication)
+  - Rate limiting for webhooks (100 req/min)
+  - Background job runner with node-cron for nightly sync, reconcile, hold cleanup
+  - Proper error logging with logger utility (debug/info/warn/error levels)
+  - Jobs API endpoint for manual triggers at /api/jobs
+  - Updated README with deployment steps and Shopify webhook setup
+
 - 2026-02-04: Added reporting pages and audit log
   - Reports page at /dashboard/reports with sell-through by location/category
   - Days-to-sell average by category metric
