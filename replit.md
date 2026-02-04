@@ -65,6 +65,16 @@ See `.env.example` for all available variables. Config is validated at startup v
 
 ## Recent Changes
 
+- 2026-02-04: Built admin dashboard UI with role-based access
+  - Overview page with stats (items, locations, holds, in-transit)
+  - Locations page with list, create, edit (admin/manager only)
+  - Items page with filters (location, status, category, size)
+  - Item detail page with photo placeholder, status, location, event history
+  - Transfers page with create transfer and mark received
+  - Holds page with list active holds and release (admin/manager only)
+  - Role-based access scaffold in lib/auth.ts with permission helpers
+  - Server actions enforce role permissions for sensitive operations
+
 - 2026-02-04: Added Redis-based distributed locks for concurrent operations
   - Lock key pattern: item:{id}:lock with short TTL
   - Reserve flow: acquire lock -> check IN_STOCK -> create Hold -> set RESERVED -> release lock

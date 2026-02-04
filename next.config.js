@@ -4,6 +4,7 @@ const nextConfig = {
   experimental: {
     serverComponentsExternalPackages: ['@prisma/client'],
   },
+  allowedDevOrigins: ['*'],
 }
 
 module.exports = nextConfig
