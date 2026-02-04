@@ -9,11 +9,14 @@ const envVars: EnvVarConfig[] = [
   { name: 'REDIS_URL', required: false },
   { name: 'APP_URL', required: false },
   { name: 'SESSION_SECRET', required: false },
+  { name: 'HOLD_POLICY', required: false, default: 'FIRST_ACTION_WINS' },
   { name: 'SHOPIFY_API_KEY', required: false },
   { name: 'SHOPIFY_API_SECRET', required: false },
   { name: 'SHOPIFY_SCOPES', required: false, default: 'read_products,read_inventory,read_locations,read_orders,write_inventory,write_products' },
   { name: 'SHOPIFY_WEBHOOK_SECRET', required: false },
 ]
+
+export type HoldPolicy = 'FIRST_ACTION_WINS' | 'IN_STORE_WINS'
 
 function validateEnv(): { valid: boolean; missing: string[]; warnings: string[] } {
   const missing: string[] = []
@@ -73,6 +76,11 @@ export function loadConfig() {
 
   printConfigWarnings(warnings)
 
+  const holdPolicy = (process.env.HOLD_POLICY || 'FIRST_ACTION_WINS') as HoldPolicy
+  if (!['FIRST_ACTION_WINS', 'IN_STORE_WINS'].includes(holdPolicy)) {
+    console.warn(`Invalid HOLD_POLICY "${holdPolicy}", defaulting to FIRST_ACTION_WINS`)
+  }
+
   return {
     database: {
       url: process.env.DATABASE_URL!,
@@ -83,6 +91,11 @@ export function loadConfig() {
     app: {
       url: process.env.APP_URL || 'http://localhost:5000',
       sessionSecret: process.env.SESSION_SECRET,
+    },
+    inventory: {
+      holdPolicy: ['FIRST_ACTION_WINS', 'IN_STORE_WINS'].includes(holdPolicy)
+        ? holdPolicy
+        : 'FIRST_ACTION_WINS' as HoldPolicy,
     },
     shopify: {
       apiKey: process.env.SHOPIFY_API_KEY,

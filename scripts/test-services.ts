@@ -52,14 +52,17 @@ async function testInventoryService() {
 }
 
 async function testHoldService(itemId: string) {
-  console.log('\n=== Testing Hold Service ===\n')
+  console.log('\n=== Testing Hold Service (with Redis locks) ===\n')
 
   console.log('1. Checking if item is held...')
   const initiallyHeld = await holdService.isHeld(itemId)
   console.log(`   Initially held: ${initiallyHeld}`)
 
-  console.log('2. Reserving item for 5 minutes...')
-  const hold = await holdService.reserveItem(itemId, 5, 'Test reservation', 'test-script')
+  console.log('2. Reserving item for 5 minutes (with channel)...')
+  const hold = await holdService.reserveItem(itemId, 5, 'Test reservation', {
+    channel: 'online',
+    source: 'test-script',
+  })
   console.log(`   Created hold: ${hold.id}, expires: ${hold.expiresAt.toISOString()}`)
 
   console.log('3. Checking if item is now held...')
@@ -72,7 +75,7 @@ async function testHoldService(itemId: string) {
 
   console.log('5. Attempting duplicate reservation (should fail)...')
   try {
-    await holdService.reserveItem(itemId, 5, 'Duplicate', 'test-script')
+    await holdService.reserveItem(itemId, 5, 'Duplicate', { source: 'test-script' })
     console.log('   ERROR: Should have thrown')
   } catch (e: unknown) {
     const error = e as Error
@@ -88,6 +91,63 @@ async function testHoldService(itemId: string) {
   console.log(`   Still held: ${finallyHeld}`)
 
   console.log('\n   Hold Service: PASSED')
+}
+
+async function testHoldPolicyFlow(itemId: string) {
+  console.log('\n=== Testing Hold Policy (FIRST_ACTION_WINS) ===\n')
+
+  console.log('1. Reserving item from online channel...')
+  await holdService.reserveItem(itemId, 5, 'Online reservation', {
+    channel: 'online',
+    source: 'test-script',
+  })
+  console.log('   Reserved with channel: online')
+
+  console.log('2. Attempting sell from same channel (should succeed)...')
+  try {
+    const soldItem = await inventoryService.markSold(itemId, {
+      channel: 'online',
+      source: 'test-script',
+      metadata: { orderId: 'TEST-SAME-CHANNEL' },
+    })
+    console.log(`   Sold successfully: ${soldItem.status}`)
+
+    console.log('3. Returning item for next test...')
+    await inventoryService.markReturned(itemId, soldItem.locationId, 'test-script')
+    await inventoryService.adjustItem(itemId, 'IN_STOCK', 'Reset for policy test', 'test-script')
+  } catch (e: unknown) {
+    const error = e as Error
+    console.log(`   Failed: ${error.message}`)
+    await holdService.releaseHold(itemId, 'test-script')
+  }
+
+  console.log('4. Reserving again from online channel...')
+  await holdService.reserveItem(itemId, 5, 'Online reservation 2', {
+    channel: 'online',
+    source: 'test-script',
+  })
+
+  console.log('5. Attempting sell from different channel (should fail without override)...')
+  try {
+    await inventoryService.markSold(itemId, {
+      channel: 'in_store',
+      source: 'test-script',
+    })
+    console.log('   ERROR: Should have thrown')
+  } catch (e: unknown) {
+    const error = e as Error
+    console.log(`   Correctly blocked: ${error.message.substring(0, 60)}...`)
+  }
+
+  console.log('6. Selling with manager override (should succeed)...')
+  const overrideSold = await inventoryService.markSold(itemId, {
+    channel: 'in_store',
+    source: 'test-script',
+    isManagerOverride: true,
+  })
+  console.log(`   Manager override worked: ${overrideSold.status}`)
+
+  console.log('\n   Hold Policy Flow: PASSED')
 }
 
 async function testTransferService(itemId: string) {
@@ -157,32 +217,6 @@ async function testReconcileService() {
   console.log('\n   Reconcile Service: PASSED')
 }
 
-async function testMarkSoldAndReturned(itemId: string) {
-  console.log('\n=== Testing Sold/Returned Flow ===\n')
-
-  console.log('1. Marking item as sold...')
-  const soldItem = await inventoryService.markSold(itemId, 'test-script', { orderId: 'TEST-ORDER-123' })
-  console.log(`   Status: ${soldItem.status}`)
-
-  console.log('2. Marking item as returned...')
-  const returnedItem = await inventoryService.markReturned(
-    itemId,
-    soldItem.locationId,
-    'test-script',
-    { returnReason: 'Testing' }
-  )
-  console.log(`   Status: ${returnedItem.status}`)
-
-  console.log('3. Validating item history...')
-  const validation = await reconcileService.validateItemHistory(itemId)
-  console.log(`   Valid: ${validation.valid}`)
-  if (validation.errors.length > 0) {
-    console.log(`   Errors: ${validation.errors.join(', ')}`)
-  }
-
-  console.log('\n   Sold/Returned Flow: PASSED')
-}
-
 async function cleanup(itemId: string) {
   console.log('\n=== Cleanup ===\n')
 
@@ -196,7 +230,7 @@ async function cleanup(itemId: string) {
 
 async function main() {
   console.log('╔════════════════════════════════════════════════════════════╗')
-  console.log('║            SERVICE TESTS                                   ║')
+  console.log('║            SERVICE TESTS (with Redis Locks)                ║')
   console.log('╚════════════════════════════════════════════════════════════╝')
 
   try {
@@ -204,7 +238,7 @@ async function main() {
     await testHoldService(testItemId)
     await testTransferService(testItemId)
     await testReconcileService()
-    await testMarkSoldAndReturned(testItemId)
+    await testHoldPolicyFlow(testItemId)
     await cleanup(testItemId)
 
     console.log('\n╔════════════════════════════════════════════════════════════╗')

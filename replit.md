@@ -24,7 +24,7 @@ Full-stack TypeScript admin dashboard built with Next.js 14 (App Router), Prisma
 
 ### Key Files
 - `lib/db.ts` - Prisma client singleton
-- `lib/redis.ts` - Redis client with caching helpers
+- `lib/redis.ts` - Redis client with caching helpers and distributed locks
 - `lib/config.ts` - Environment variable validation and config loader
 - `core/models/index.ts` - TypeScript interfaces for Location, Item, InventoryEvent, Hold, Transfer, User
 - `core/services/inventoryService.ts` - Create, update, transfer, sell, return items with ledger
@@ -57,12 +57,20 @@ See `.env.example` for all available variables. Config is validated at startup v
 - SHOPIFY_API_SECRET - Shopify API secret
 - SHOPIFY_SCOPES - Shopify OAuth scopes
 - SHOPIFY_WEBHOOK_SECRET - Shopify webhook verification secret
+- HOLD_POLICY - Inventory hold policy (FIRST_ACTION_WINS or IN_STORE_WINS)
 
 ## User Preferences
 
 (None recorded yet)
 
 ## Recent Changes
+
+- 2026-02-04: Added Redis-based distributed locks for concurrent operations
+  - Lock key pattern: item:{id}:lock with short TTL
+  - Reserve flow: acquire lock -> check IN_STOCK -> create Hold -> set RESERVED -> release lock
+  - Sell flow: acquire lock -> check hold policy -> set SOLD -> release lock
+  - HOLD_POLICY config: FIRST_ACTION_WINS (default) or IN_STORE_WINS
+  - Manager override option bypasses hold policy restrictions
 
 - 2026-02-04: Implemented core services with transactional event logging
   - inventoryService: createItem, updateItem, markSold, markReturned, transferItem, receiveTransfer, adjustItem, setLocation

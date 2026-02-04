@@ -1,5 +1,7 @@
 import { prisma } from '@/lib/db'
+import { withItemLock } from '@/lib/redis'
 import { ItemStatus, InventoryEventType } from '@prisma/client'
+import { getConfig, HoldPolicy } from '@/lib/config'
 
 export interface CreateItemInput {
   sku: string
@@ -21,6 +23,42 @@ export interface UpdateItemInput {
   condition?: string
   price?: number
   cost?: number
+}
+
+export interface SellOptions {
+  channel?: string
+  source?: string
+  isManagerOverride?: boolean
+  metadata?: Record<string, unknown>
+}
+
+function getHoldPolicy(): HoldPolicy {
+  try {
+    return getConfig().inventory.holdPolicy
+  } catch {
+    return 'FIRST_ACTION_WINS'
+  }
+}
+
+function canSellReservedItem(
+  holdChannel: string | undefined,
+  sellChannel: string | undefined,
+  isManagerOverride: boolean,
+  policy: HoldPolicy
+): boolean {
+  if (isManagerOverride) {
+    return true
+  }
+
+  if (policy === 'FIRST_ACTION_WINS') {
+    return holdChannel === sellChannel || !holdChannel
+  }
+
+  if (policy === 'IN_STORE_WINS') {
+    return sellChannel === 'in_store'
+  }
+
+  return false
 }
 
 export const inventoryService = {
@@ -57,198 +95,286 @@ export const inventoryService = {
   },
 
   async updateItem(itemId: string, input: UpdateItemInput, source?: string) {
-    return prisma.$transaction(async (tx) => {
-      const item = await tx.item.update({
-        where: { id: itemId },
-        data: input,
-      })
+    return withItemLock(itemId, async () => {
+      return prisma.$transaction(async (tx) => {
+        const item = await tx.item.update({
+          where: { id: itemId },
+          data: input,
+        })
 
-      await tx.inventoryEvent.create({
-        data: {
-          type: InventoryEventType.UPDATED,
-          itemId: item.id,
-          locationId: item.locationId,
-          source: source || 'system',
-          metadata: { changes: input },
-        },
-      })
+        await tx.inventoryEvent.create({
+          data: {
+            type: InventoryEventType.UPDATED,
+            itemId: item.id,
+            locationId: item.locationId,
+            source: source || 'system',
+            metadata: { changes: input },
+          },
+        })
 
-      return item
+        return item
+      })
     })
   },
 
-  async markSold(itemId: string, source?: string, metadata?: Record<string, unknown>) {
-    return prisma.$transaction(async (tx) => {
-      const item = await tx.item.update({
-        where: { id: itemId },
-        data: { status: ItemStatus.SOLD },
-      })
+  async markSold(itemId: string, options?: SellOptions) {
+    const policy = getHoldPolicy()
 
-      await tx.hold.deleteMany({
-        where: { itemId },
-      })
+    return withItemLock(itemId, async () => {
+      return prisma.$transaction(async (tx) => {
+        const item = await tx.item.findUniqueOrThrow({
+          where: { id: itemId },
+        })
 
-      await tx.inventoryEvent.create({
-        data: {
-          type: InventoryEventType.SOLD,
-          itemId: item.id,
-          locationId: item.locationId,
-          source: source || 'system',
-          metadata: metadata || {},
-        },
-      })
+        if (item.status === ItemStatus.SOLD) {
+          throw new Error('Item is already sold')
+        }
 
-      return item
+        if (item.status === ItemStatus.RESERVED) {
+          const activeHold = await tx.hold.findFirst({
+            where: {
+              itemId,
+              expiresAt: { gt: new Date() },
+            },
+          })
+
+          if (activeHold) {
+            const holdMetadata = await tx.inventoryEvent.findFirst({
+              where: {
+                itemId,
+                type: InventoryEventType.RESERVED,
+              },
+              orderBy: { createdAt: 'desc' },
+            })
+
+            const holdChannel = (holdMetadata?.metadata as Record<string, unknown>)?.channel as string | undefined
+            const canSell = canSellReservedItem(
+              holdChannel,
+              options?.channel,
+              options?.isManagerOverride || false,
+              policy
+            )
+
+            if (!canSell) {
+              throw new Error(
+                `Cannot sell reserved item. Hold channel: ${holdChannel || 'unknown'}, ` +
+                `Sell channel: ${options?.channel || 'unknown'}, Policy: ${policy}`
+              )
+            }
+          }
+        }
+
+        if (item.status !== ItemStatus.IN_STOCK && item.status !== ItemStatus.RESERVED) {
+          throw new Error(`Cannot sell item with status ${item.status}`)
+        }
+
+        await tx.hold.deleteMany({
+          where: { itemId },
+        })
+
+        const soldItem = await tx.item.update({
+          where: { id: itemId },
+          data: { status: ItemStatus.SOLD },
+        })
+
+        await tx.inventoryEvent.create({
+          data: {
+            type: InventoryEventType.SOLD,
+            itemId: soldItem.id,
+            locationId: soldItem.locationId,
+            source: options?.source || 'system',
+            metadata: {
+              channel: options?.channel,
+              isManagerOverride: options?.isManagerOverride,
+              policy,
+              ...options?.metadata,
+            },
+          },
+        })
+
+        return soldItem
+      })
     })
   },
 
-  async markReturned(itemId: string, locationId: string, source?: string, metadata?: Record<string, unknown>) {
-    return prisma.$transaction(async (tx) => {
-      const item = await tx.item.update({
-        where: { id: itemId },
-        data: {
-          status: ItemStatus.RETURNED,
-          locationId,
-        },
-      })
+  async markReturned(
+    itemId: string,
+    locationId: string,
+    source?: string,
+    metadata?: Record<string, unknown>
+  ) {
+    return withItemLock(itemId, async () => {
+      return prisma.$transaction(async (tx) => {
+        const item = await tx.item.update({
+          where: { id: itemId },
+          data: {
+            status: ItemStatus.RETURNED,
+            locationId,
+          },
+        })
 
-      await tx.inventoryEvent.create({
-        data: {
-          type: InventoryEventType.RETURNED,
-          itemId: item.id,
-          locationId,
-          source: source || 'system',
-          metadata: metadata || {},
-        },
-      })
+        await tx.inventoryEvent.create({
+          data: {
+            type: InventoryEventType.RETURNED,
+            itemId: item.id,
+            locationId,
+            source: source || 'system',
+            metadata: metadata || {},
+          },
+        })
 
-      return item
+        return item
+      })
     })
   },
 
   async transferItem(itemId: string, toLocationId: string, source?: string) {
-    return prisma.$transaction(async (tx) => {
-      const item = await tx.item.findUniqueOrThrow({
-        where: { id: itemId },
+    return withItemLock(itemId, async () => {
+      return prisma.$transaction(async (tx) => {
+        const item = await tx.item.findUniqueOrThrow({
+          where: { id: itemId },
+        })
+
+        if (item.status !== ItemStatus.IN_STOCK) {
+          throw new Error(`Cannot transfer item with status ${item.status}`)
+        }
+
+        const fromLocationId = item.locationId
+
+        const transfer = await tx.transfer.create({
+          data: {
+            itemId,
+            fromLocationId,
+            toLocationId,
+            status: 'IN_TRANSIT',
+          },
+        })
+
+        await tx.item.update({
+          where: { id: itemId },
+          data: { status: ItemStatus.IN_TRANSIT },
+        })
+
+        await tx.inventoryEvent.create({
+          data: {
+            type: InventoryEventType.TRANSFERRED_OUT,
+            itemId,
+            locationId: fromLocationId,
+            source: source || 'system',
+            metadata: { transferId: transfer.id, toLocationId },
+          },
+        })
+
+        return transfer
       })
-
-      const fromLocationId = item.locationId
-
-      const transfer = await tx.transfer.create({
-        data: {
-          itemId,
-          fromLocationId,
-          toLocationId,
-          status: 'IN_TRANSIT',
-        },
-      })
-
-      await tx.item.update({
-        where: { id: itemId },
-        data: { status: ItemStatus.IN_TRANSIT },
-      })
-
-      await tx.inventoryEvent.create({
-        data: {
-          type: InventoryEventType.TRANSFERRED_OUT,
-          itemId,
-          locationId: fromLocationId,
-          source: source || 'system',
-          metadata: { transferId: transfer.id, toLocationId },
-        },
-      })
-
-      return transfer
     })
   },
 
   async receiveTransfer(transferId: string, source?: string) {
-    return prisma.$transaction(async (tx) => {
-      const transfer = await tx.transfer.update({
-        where: { id: transferId },
-        data: {
-          status: 'RECEIVED',
-          receivedAt: new Date(),
-        },
-      })
+    const transfer = await prisma.transfer.findUniqueOrThrow({
+      where: { id: transferId },
+    })
 
-      const item = await tx.item.update({
-        where: { id: transfer.itemId },
-        data: {
-          status: ItemStatus.IN_STOCK,
-          locationId: transfer.toLocationId,
-        },
-      })
+    return withItemLock(transfer.itemId, async () => {
+      return prisma.$transaction(async (tx) => {
+        const updatedTransfer = await tx.transfer.update({
+          where: { id: transferId },
+          data: {
+            status: 'RECEIVED',
+            receivedAt: new Date(),
+          },
+        })
 
-      await tx.inventoryEvent.create({
-        data: {
-          type: InventoryEventType.TRANSFERRED_IN,
-          itemId: item.id,
-          locationId: transfer.toLocationId,
-          source: source || 'system',
-          metadata: { transferId: transfer.id, fromLocationId: transfer.fromLocationId },
-        },
-      })
+        const item = await tx.item.update({
+          where: { id: updatedTransfer.itemId },
+          data: {
+            status: ItemStatus.IN_STOCK,
+            locationId: updatedTransfer.toLocationId,
+          },
+        })
 
-      return { transfer, item }
+        await tx.inventoryEvent.create({
+          data: {
+            type: InventoryEventType.TRANSFERRED_IN,
+            itemId: item.id,
+            locationId: updatedTransfer.toLocationId,
+            source: source || 'system',
+            metadata: {
+              transferId: updatedTransfer.id,
+              fromLocationId: updatedTransfer.fromLocationId,
+            },
+          },
+        })
+
+        return { transfer: updatedTransfer, item }
+      })
     })
   },
 
-  async adjustItem(itemId: string, newStatus: ItemStatus, reason: string, source?: string) {
-    return prisma.$transaction(async (tx) => {
-      const oldItem = await tx.item.findUniqueOrThrow({
-        where: { id: itemId },
-      })
+  async adjustItem(
+    itemId: string,
+    newStatus: ItemStatus,
+    reason: string,
+    source?: string
+  ) {
+    return withItemLock(itemId, async () => {
+      return prisma.$transaction(async (tx) => {
+        const oldItem = await tx.item.findUniqueOrThrow({
+          where: { id: itemId },
+        })
 
-      const item = await tx.item.update({
-        where: { id: itemId },
-        data: { status: newStatus },
-      })
+        const item = await tx.item.update({
+          where: { id: itemId },
+          data: { status: newStatus },
+        })
 
-      await tx.inventoryEvent.create({
-        data: {
-          type: InventoryEventType.ADJUSTED,
-          itemId: item.id,
-          locationId: item.locationId,
-          source: source || 'system',
-          metadata: {
-            reason,
-            previousStatus: oldItem.status,
-            newStatus,
+        await tx.inventoryEvent.create({
+          data: {
+            type: InventoryEventType.ADJUSTED,
+            itemId: item.id,
+            locationId: item.locationId,
+            source: source || 'system',
+            metadata: {
+              reason,
+              previousStatus: oldItem.status,
+              newStatus,
+            },
           },
-        },
-      })
+        })
 
-      return item
+        return item
+      })
     })
   },
 
   async setLocation(itemId: string, locationId: string, source?: string) {
-    return prisma.$transaction(async (tx) => {
-      const oldItem = await tx.item.findUniqueOrThrow({
-        where: { id: itemId },
-      })
+    return withItemLock(itemId, async () => {
+      return prisma.$transaction(async (tx) => {
+        const oldItem = await tx.item.findUniqueOrThrow({
+          where: { id: itemId },
+        })
 
-      const item = await tx.item.update({
-        where: { id: itemId },
-        data: { locationId },
-      })
+        const item = await tx.item.update({
+          where: { id: itemId },
+          data: { locationId },
+        })
 
-      await tx.inventoryEvent.create({
-        data: {
-          type: InventoryEventType.ADJUSTED,
-          itemId: item.id,
-          locationId,
-          source: source || 'system',
-          metadata: {
-            reason: 'Location change',
-            previousLocationId: oldItem.locationId,
-            newLocationId: locationId,
+        await tx.inventoryEvent.create({
+          data: {
+            type: InventoryEventType.ADJUSTED,
+            itemId: item.id,
+            locationId,
+            source: source || 'system',
+            metadata: {
+              reason: 'Location change',
+              previousLocationId: oldItem.locationId,
+              newLocationId: locationId,
+            },
           },
-        },
-      })
+        })
 
-      return item
+        return item
+      })
     })
   },
 

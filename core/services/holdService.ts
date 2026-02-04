@@ -1,98 +1,114 @@
 import { prisma } from '@/lib/db'
+import { withItemLock } from '@/lib/redis'
 import { ItemStatus, InventoryEventType } from '@prisma/client'
 
+export interface ReserveOptions {
+  channel?: string
+  source?: string
+}
+
 export const holdService = {
-  async reserveItem(itemId: string, ttlMinutes: number, reason?: string, source?: string) {
-    return prisma.$transaction(async (tx) => {
-      const item = await tx.item.findUniqueOrThrow({
-        where: { id: itemId },
-      })
+  async reserveItem(
+    itemId: string,
+    ttlMinutes: number,
+    reason?: string,
+    options?: ReserveOptions
+  ) {
+    return withItemLock(itemId, async () => {
+      return prisma.$transaction(async (tx) => {
+        const item = await tx.item.findUniqueOrThrow({
+          where: { id: itemId },
+        })
 
-      if (item.status !== ItemStatus.IN_STOCK) {
-        throw new Error(`Cannot reserve item with status ${item.status}`)
-      }
+        if (item.status !== ItemStatus.IN_STOCK) {
+          throw new Error(`Cannot reserve item with status ${item.status}`)
+        }
 
-      const existingHold = await tx.hold.findFirst({
-        where: {
-          itemId,
-          expiresAt: { gt: new Date() },
-        },
-      })
+        const existingHold = await tx.hold.findFirst({
+          where: {
+            itemId,
+            expiresAt: { gt: new Date() },
+          },
+        })
 
-      if (existingHold) {
-        throw new Error('Item already has an active hold')
-      }
+        if (existingHold) {
+          throw new Error('Item already has an active hold')
+        }
 
-      const expiresAt = new Date(Date.now() + ttlMinutes * 60 * 1000)
+        const expiresAt = new Date(Date.now() + ttlMinutes * 60 * 1000)
 
-      const hold = await tx.hold.create({
-        data: {
-          itemId,
-          expiresAt,
-          reason,
-        },
-      })
-
-      await tx.item.update({
-        where: { id: itemId },
-        data: { status: ItemStatus.RESERVED },
-      })
-
-      await tx.inventoryEvent.create({
-        data: {
-          type: InventoryEventType.RESERVED,
-          itemId,
-          locationId: item.locationId,
-          source: source || 'system',
-          metadata: {
-            holdId: hold.id,
-            expiresAt: expiresAt.toISOString(),
-            ttlMinutes,
+        const hold = await tx.hold.create({
+          data: {
+            itemId,
+            expiresAt,
             reason,
           },
-        },
-      })
+        })
 
-      return hold
+        await tx.item.update({
+          where: { id: itemId },
+          data: { status: ItemStatus.RESERVED },
+        })
+
+        await tx.inventoryEvent.create({
+          data: {
+            type: InventoryEventType.RESERVED,
+            itemId,
+            locationId: item.locationId,
+            source: options?.source || 'system',
+            metadata: {
+              holdId: hold.id,
+              expiresAt: expiresAt.toISOString(),
+              ttlMinutes,
+              reason,
+              channel: options?.channel,
+            },
+          },
+        })
+
+        return hold
+      })
     })
   },
 
   async releaseHold(itemId: string, source?: string) {
-    return prisma.$transaction(async (tx) => {
-      const item = await tx.item.findUniqueOrThrow({
-        where: { id: itemId },
-      })
+    return withItemLock(itemId, async () => {
+      return prisma.$transaction(async (tx) => {
+        const item = await tx.item.findUniqueOrThrow({
+          where: { id: itemId },
+        })
 
-      const holds = await tx.hold.findMany({
-        where: { itemId },
-      })
+        const holds = await tx.hold.findMany({
+          where: { itemId },
+        })
 
-      if (holds.length === 0) {
-        throw new Error('No holds found for this item')
-      }
+        if (holds.length === 0) {
+          throw new Error('No holds found for this item')
+        }
 
-      await tx.hold.deleteMany({
-        where: { itemId },
-      })
+        await tx.hold.deleteMany({
+          where: { itemId },
+        })
 
-      await tx.item.update({
-        where: { id: itemId },
-        data: { status: ItemStatus.IN_STOCK },
-      })
+        await tx.item.update({
+          where: { id: itemId },
+          data: { status: ItemStatus.IN_STOCK },
+        })
 
-      await tx.inventoryEvent.create({
-        data: {
-          type: InventoryEventType.RELEASED,
-          itemId,
-          locationId: item.locationId,
-          source: source || 'system',
-          metadata: {
-            releasedHolds: holds.map((h) => h.id),
+        await tx.inventoryEvent.create({
+          data: {
+            type: InventoryEventType.RELEASED,
+            itemId,
+            locationId: item.locationId,
+            source: source || 'system',
+            metadata: {
+              releasedHolds: holds.map((h) => h.id),
+            },
           },
-        },
-      })
+        })
 
-      return { released: holds.length }
+        return { released: holds.length }
+      })
     })
   },
 
@@ -127,34 +143,40 @@ export const holdService = {
     let releasedCount = 0
 
     for (const hold of expiredHolds) {
-      await prisma.$transaction(async (tx) => {
-        await tx.hold.delete({
-          where: { id: hold.id },
+      try {
+        await withItemLock(hold.itemId, async () => {
+          await prisma.$transaction(async (tx) => {
+            await tx.hold.delete({
+              where: { id: hold.id },
+            })
+
+            if (hold.item.status === ItemStatus.RESERVED) {
+              await tx.item.update({
+                where: { id: hold.itemId },
+                data: { status: ItemStatus.IN_STOCK },
+              })
+
+              await tx.inventoryEvent.create({
+                data: {
+                  type: InventoryEventType.RELEASED,
+                  itemId: hold.itemId,
+                  locationId: hold.item.locationId,
+                  source: source || 'system',
+                  metadata: {
+                    reason: 'Hold expired',
+                    holdId: hold.id,
+                    expiredAt: hold.expiresAt.toISOString(),
+                  },
+                },
+              })
+            }
+
+            releasedCount++
+          })
         })
-
-        if (hold.item.status === ItemStatus.RESERVED) {
-          await tx.item.update({
-            where: { id: hold.itemId },
-            data: { status: ItemStatus.IN_STOCK },
-          })
-
-          await tx.inventoryEvent.create({
-            data: {
-              type: InventoryEventType.RELEASED,
-              itemId: hold.itemId,
-              locationId: hold.item.locationId,
-              source: source || 'system',
-              metadata: {
-                reason: 'Hold expired',
-                holdId: hold.id,
-                expiredAt: hold.expiresAt.toISOString(),
-              },
-            },
-          })
-        }
-
-        releasedCount++
-      })
+      } catch (error) {
+        console.error(`Failed to cleanup hold ${hold.id}:`, error)
+      }
     }
 
     return { releasedCount }
