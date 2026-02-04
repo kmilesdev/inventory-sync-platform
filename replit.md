@@ -67,6 +67,16 @@ See `.env.example` for all available variables. Config is validated at startup v
 
 ## Recent Changes
 
+- 2026-02-04: Step 1 - Multi-tenant org model + RBAC
+  - Added Org (tenant) table with slug unique identifier
+  - Users, Locations, WebhookEvents belong to an org
+  - Expanded UserRole enum: ADMIN, MANAGER, INTAKE, CASHIER, AUDITOR, STAFF
+  - Session and auth include orgId for tenant scoping
+  - Dashboard layout protected with auth redirect to /login
+  - Role-based navigation filtering (Intake, Holds, Reports restricted)
+  - Seed creates 1 org, 3 locations, 10 items, 2 users with passwords
+  - Login credentials: admin@example.com/admin123, manager@example.com/manager123
+
 - 2026-02-04: Added auth, rate limiting, jobs, and logging
   - Session-based authentication with iron-session
   - Login page at /login with bcrypt password hashing
