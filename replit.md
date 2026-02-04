@@ -65,6 +65,13 @@ See `.env.example` for all available variables. Config is validated at startup v
 
 ## Recent Changes
 
+- 2026-02-04: Added resale-specific fields and flows
+  - Item model extended: conditionGrade, authenticationNotes, photos (JSON array), subStatus (BACKROOM/FLOOR)
+  - Intake page at /dashboard/intake for creating one-of-one items with all resale fields
+  - Print label page at /dashboard/items/[id]/print with QR code containing itemId + location
+  - Item detail page shows photos, condition grade, authentication notes, sub-location
+  - Core models updated to maintain resale fields independent of Shopify
+
 - 2026-02-04: Added Shopify webhook endpoints with idempotency
   - POST /api/webhooks/shopify/orders/create - marks items SOLD based on variant IDs
   - POST /api/webhooks/shopify/inventory_levels/update - updates item status/location

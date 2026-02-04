@@ -87,6 +87,14 @@ export default async function ItemDetailPage({
                 <dd className="text-gray-900">{item.condition || '-'}</dd>
               </div>
               <div>
+                <dt className="text-gray-500">Condition Grade</dt>
+                <dd className="text-gray-900">{item.conditionGrade || '-'}</dd>
+              </div>
+              <div>
+                <dt className="text-gray-500">Sub-Location</dt>
+                <dd className="text-gray-900">{item.subStatus || '-'}</dd>
+              </div>
+              <div>
                 <dt className="text-gray-500">Price</dt>
                 <dd className="text-gray-900 font-medium">${Number(item.price).toFixed(2)}</dd>
               </div>
@@ -97,6 +105,13 @@ export default async function ItemDetailPage({
                 </div>
               )}
             </dl>
+
+            {item.authenticationNotes && (
+              <div className="mt-4 pt-4 border-t border-gray-200">
+                <dt className="text-gray-500 text-sm mb-1">Authentication Notes</dt>
+                <dd className="text-gray-900 text-sm whitespace-pre-wrap">{item.authenticationNotes}</dd>
+              </div>
+            )}
           </div>
 
           <div className="bg-white rounded-lg shadow p-6">
@@ -123,9 +138,22 @@ export default async function ItemDetailPage({
         </div>
 
         <div className="space-y-6">
-          <div className="bg-gray-200 rounded-lg aspect-square flex items-center justify-center">
-            <span className="text-gray-500 text-sm">Photo placeholder</span>
-          </div>
+          {item.photos && Array.isArray(item.photos) && item.photos.length > 0 ? (
+            <div className="space-y-2">
+              {(item.photos as string[]).map((url, idx) => (
+                <img
+                  key={idx}
+                  src={url}
+                  alt={`${item.title} photo ${idx + 1}`}
+                  className="w-full rounded-lg object-cover"
+                />
+              ))}
+            </div>
+          ) : (
+            <div className="bg-gray-200 rounded-lg aspect-square flex items-center justify-center">
+              <span className="text-gray-500 text-sm">No photos</span>
+            </div>
+          )}
 
           {item.holds.length > 0 && (
             <div className="bg-amber-50 border border-amber-200 rounded-lg p-4">
@@ -139,19 +167,25 @@ export default async function ItemDetailPage({
             </div>
           )}
 
-          {item.status === 'IN_STOCK' && (
-            <div className="bg-white rounded-lg shadow p-4">
-              <h4 className="text-sm font-medium text-gray-900 mb-3">Actions</h4>
-              <div className="space-y-2">
+          <div className="bg-white rounded-lg shadow p-4">
+            <h4 className="text-sm font-medium text-gray-900 mb-3">Actions</h4>
+            <div className="space-y-2">
+              <Link
+                href={`/dashboard/items/${item.id}/print`}
+                className="block w-full text-center px-4 py-2 bg-gray-600 text-white text-sm font-medium rounded-md hover:bg-gray-700"
+              >
+                Print Label
+              </Link>
+              {item.status === 'IN_STOCK' && (
                 <Link
                   href={`/dashboard/transfers?itemId=${item.id}`}
                   className="block w-full text-center px-4 py-2 bg-blue-600 text-white text-sm font-medium rounded-md hover:bg-blue-700"
                 >
                   Create Transfer
                 </Link>
-              </div>
+              )}
             </div>
-          )}
+          </div>
         </div>
       </div>
     </div>

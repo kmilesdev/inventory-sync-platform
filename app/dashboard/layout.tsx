@@ -3,6 +3,7 @@ import { getCurrentUser } from '@/lib/auth'
 
 const navItems = [
   { href: '/dashboard', label: 'Overview' },
+  { href: '/dashboard/intake', label: 'Intake' },
   { href: '/dashboard/locations', label: 'Locations' },
   { href: '/dashboard/items', label: 'Items' },
   { href: '/dashboard/transfers', label: 'Transfers' },

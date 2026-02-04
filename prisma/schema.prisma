@@ -24,28 +24,33 @@ model Location {
 }
 
 model Item {
-  id                String          @id @default(cuid())
-  sku               String          @unique
-  title             String
-  category          String?
-  size              String?
-  condition         String?
-  price             Decimal         @db.Decimal(10, 2)
-  cost              Decimal?        @db.Decimal(10, 2)
-  status            ItemStatus      @default(IN_STOCK)
-  locationId        String
-  location          Location        @relation(fields: [locationId], references: [id])
-  externalProductId     String?
-  externalVariantId     String?
+  id                      String          @id @default(cuid())
+  sku                     String          @unique
+  title                   String
+  category                String?
+  size                    String?
+  condition               String?
+  conditionGrade          String?
+  authenticationNotes     String?
+  photos                  Json?
+  price                   Decimal         @db.Decimal(10, 2)
+  cost                    Decimal?        @db.Decimal(10, 2)
+  status                  ItemStatus      @default(IN_STOCK)
+  subStatus               ItemSubStatus?
+  locationId              String
+  location                Location        @relation(fields: [locationId], references: [id])
+  externalProductId       String?
+  externalVariantId       String?
   externalInventoryItemId String?
-  createdAt             DateTime        @default(now())
-  updatedAt         DateTime        @updatedAt
-  events            InventoryEvent[]
-  holds             Hold[]
-  transfers         Transfer[]
+  createdAt               DateTime        @default(now())
+  updatedAt               DateTime        @updatedAt
+  events                  InventoryEvent[]
+  holds                   Hold[]
+  transfers               Transfer[]
 
   @@index([locationId])
   @@index([status])
+  @@index([subStatus])
   @@index([externalProductId])
   @@index([externalInventoryItemId])
   @@index([category])
@@ -158,6 +163,11 @@ enum ItemStatus {
   IN_TRANSIT
   DAMAGED
   RETURNED
+}
+
+enum ItemSubStatus {
+  BACKROOM
+  FLOOR
 }
 
 enum InventoryEventType {

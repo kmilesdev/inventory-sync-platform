@@ -9,6 +9,8 @@ export interface BaseEntityWithUpdate extends BaseEntity {
 
 export type ItemStatus = 'IN_STOCK' | 'RESERVED' | 'SOLD' | 'IN_TRANSIT' | 'DAMAGED' | 'RETURNED'
 
+export type ItemSubStatus = 'BACKROOM' | 'FLOOR'
+
 export type InventoryEventType = 
   | 'CREATED' 
   | 'UPDATED' 
@@ -36,12 +38,17 @@ export interface Item extends BaseEntityWithUpdate {
   category: string | null
   size: string | null
   condition: string | null
+  conditionGrade: string | null
+  authenticationNotes: string | null
+  photos: string[] | null
   price: number
   cost: number | null
   status: ItemStatus
+  subStatus: ItemSubStatus | null
   locationId: string
   externalProductId: string | null
   externalVariantId: string | null
+  externalInventoryItemId: string | null
 }
 
 export interface InventoryEvent extends BaseEntity {
