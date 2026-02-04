@@ -16,6 +16,7 @@ model Org {
   users     User[]
   locations Location[]
   webhookEvents WebhookEvent[]
+  driftReports DriftReport[]
 }
 
 model Location {
@@ -61,6 +62,7 @@ model Item {
   events                  InventoryEvent[]
   holds                   Hold[]
   transfers               Transfer[]
+  driftItems              DriftItem[]
 
   @@index([locationId])
   @@index([status])
@@ -81,6 +83,7 @@ model InventoryEvent {
   idempotencyKey String?            @unique
   metadata       Json?
   createdAt      DateTime           @default(now())
+  driftItems     DriftItem[]
 
   @@index([itemId])
   @@index([locationId])
@@ -128,6 +131,8 @@ model User {
   org          Org      @relation(fields: [orgId], references: [id])
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
+  driftReportsResolved DriftReport[]
+  driftItemsResolved   DriftItem[]
 
   @@index([orgId])
 }
@@ -241,4 +246,70 @@ model WebhookEvent {
   @@index([topic])
   @@index([source])
   @@index([orgId])
+}
+
+model DriftReport {
+  id           String       @id @default(cuid())
+  orgId        String
+  org          Org          @relation(fields: [orgId], references: [id])
+  source       String
+  status       DriftReportStatus @default(PENDING)
+  matched      Int          @default(0)
+  mismatched   Int          @default(0)
+  missingLocal Int          @default(0)
+  missingExternal Int       @default(0)
+  createdAt    DateTime     @default(now())
+  resolvedAt   DateTime?
+  resolvedBy   String?
+  resolver     User?        @relation(fields: [resolvedBy], references: [id])
+  items        DriftItem[]
+
+  @@index([orgId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model DriftItem {
+  id            String      @id @default(cuid())
+  reportId      String
+  report        DriftReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  itemId        String?
+  item          Item?       @relation(fields: [itemId], references: [id])
+  externalId    String?
+  issueType     DriftIssueType
+  description   String
+  localStatus   String?
+  externalQty   Int?
+  suggestedFix  String?
+  status        DriftItemStatus @default(PENDING)
+  resolvedAt    DateTime?
+  resolvedBy    String?
+  resolver      User?       @relation(fields: [resolvedBy], references: [id])
+  eventId       String?
+  event         InventoryEvent? @relation(fields: [eventId], references: [id])
+
+  @@index([reportId])
+  @@index([itemId])
+  @@index([status])
+}
+
+enum DriftReportStatus {
+  PENDING
+  PARTIAL
+  RESOLVED
+  IGNORED
+}
+
+enum DriftIssueType {
+  QUANTITY_MISMATCH
+  MISSING_LOCAL
+  MISSING_EXTERNAL
+  STATUS_MISMATCH
+}
+
+enum DriftItemStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  FIXED
 }
