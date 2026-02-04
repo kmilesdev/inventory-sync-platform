@@ -16,10 +16,14 @@ export async function POST(request: NextRequest) {
     return result.error
   }
 
-  const { body, eventId } = result
+  const { body, eventId, orgId } = result
   const inventoryLevel = body as ShopifyInventoryLevel
 
-  const idempotencyCheck = await checkIdempotency(eventId, 'inventory_levels/update')
+  if (!orgId) {
+    return NextResponse.json({ error: 'No org found for Shopify webhook' }, { status: 400 })
+  }
+
+  const idempotencyCheck = await checkIdempotency(eventId, 'inventory_levels/update', orgId)
   if (idempotencyCheck.isDuplicate) {
     return NextResponse.json({
       success: true,
@@ -38,7 +42,7 @@ export async function POST(request: NextRequest) {
   })
 
   if (!item) {
-    await markEventProcessed(eventId, 'inventory_levels/update', {
+    await markEventProcessed(eventId, 'inventory_levels/update', orgId, {
       inventoryItemId: inventoryLevel.inventory_item_id,
       locationId: inventoryLevel.location_id,
       available: inventoryLevel.available,
@@ -79,7 +83,7 @@ export async function POST(request: NextRequest) {
   }
 
   if (!newStatus && !locationChanged) {
-    await markEventProcessed(eventId, 'inventory_levels/update', {
+    await markEventProcessed(eventId, 'inventory_levels/update', orgId, {
       inventoryItemId: inventoryLevel.inventory_item_id,
       locationId: inventoryLevel.location_id,
       available: inventoryLevel.available,
@@ -96,51 +100,74 @@ export async function POST(request: NextRequest) {
     })
   }
 
-  await prisma.$transaction(async (tx) => {
-    const updateData: { status?: 'IN_STOCK' | 'SOLD'; locationId?: string } = {}
-    
-    if (newStatus) {
-      updateData.status = newStatus
-    }
-    if (locationChanged && location) {
-      updateData.locationId = location.id
-    }
+  try {
+    await prisma.$transaction(async (tx) => {
+      const idempotencyKey = `webhook:inventory_levels/update:${eventId}:${item.id}`
+      
+      const existingEvent = await tx.inventoryEvent.findUnique({
+        where: { idempotencyKey },
+      })
+      
+      if (existingEvent) {
+        return
+      }
 
-    await tx.item.update({
-      where: { id: item.id },
-      data: updateData,
-    })
+      const eventType = newStatus === 'SOLD' ? 'SOLD' : 
+                       newStatus === 'IN_STOCK' ? 'RETURNED' : 
+                       'ADJUSTED'
 
-    const eventType = newStatus === 'SOLD' ? 'SOLD' : 
-                     newStatus === 'IN_STOCK' ? 'RETURNED' : 
-                     'ADJUSTED'
-
-    await tx.inventoryEvent.create({
-      data: {
-        type: eventType,
-        itemId: item.id,
-        locationId: location?.id || item.locationId,
-        source: 'shopify-webhook',
-        metadata: {
-          inventoryItemId: inventoryLevel.inventory_item_id,
-          shopifyLocationId: inventoryLevel.location_id,
-          available: inventoryLevel.available,
-          previousStatus: item.status,
-          newStatus: newStatus || item.status,
-          locationChanged,
-          webhookEventId: eventId,
+      await tx.inventoryEvent.create({
+        data: {
+          type: eventType,
+          itemId: item.id,
+          locationId: location?.id || item.locationId,
+          source: 'shopify-webhook',
+          idempotencyKey,
+          metadata: {
+            inventoryItemId: inventoryLevel.inventory_item_id,
+            shopifyLocationId: inventoryLevel.location_id,
+            available: inventoryLevel.available,
+            previousStatus: item.status,
+            newStatus: newStatus || item.status,
+            locationChanged,
+            webhookEventId: eventId,
+          },
         },
-      },
-    })
+      })
 
-    if (newStatus === 'SOLD') {
-      await tx.hold.deleteMany({
-        where: { itemId: item.id },
+      const updateData: { status?: 'IN_STOCK' | 'SOLD'; locationId?: string } = {}
+      
+      if (newStatus) {
+        updateData.status = newStatus
+      }
+      if (locationChanged && location) {
+        updateData.locationId = location.id
+      }
+
+      await tx.item.update({
+        where: { id: item.id },
+        data: updateData,
+      })
+
+      if (newStatus === 'SOLD') {
+        await tx.hold.deleteMany({
+          where: { itemId: item.id },
+        })
+      }
+    })
+  } catch (error) {
+    if ((error as { code?: string }).code === 'P2002') {
+      return NextResponse.json({
+        success: true,
+        message: 'Event already processed (idempotent)',
+        itemId: item.id,
+        duplicate: true,
       })
     }
-  })
+    throw error
+  }
 
-  await markEventProcessed(eventId, 'inventory_levels/update', {
+  await markEventProcessed(eventId, 'inventory_levels/update', orgId, {
     inventoryItemId: inventoryLevel.inventory_item_id,
     locationId: inventoryLevel.location_id,
     available: inventoryLevel.available,

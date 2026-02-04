@@ -1,10 +1,13 @@
 import { prisma } from '@/lib/db'
 import { withItemLock } from '@/lib/redis'
 import { ItemStatus, InventoryEventType } from '@prisma/client'
+import { checkIdempotency } from '@/lib/idempotency'
+import { logger } from '@/lib/logger'
 
 export interface ReserveOptions {
   channel?: string
   source?: string
+  idempotencyKey?: string
 }
 
 export const holdService = {
@@ -14,6 +17,17 @@ export const holdService = {
     reason?: string,
     options?: ReserveOptions
   ) {
+    if (options?.idempotencyKey) {
+      const check = await checkIdempotency(options.idempotencyKey)
+      if (check.exists) {
+        logger.info('Idempotent reserve operation skipped', { itemId, idempotencyKey: options.idempotencyKey })
+        const hold = await prisma.hold.findFirst({
+          where: { itemId, expiresAt: { gt: new Date() } },
+        })
+        return hold
+      }
+    }
+
     return withItemLock(itemId, async () => {
       return prisma.$transaction(async (tx) => {
         const item = await tx.item.findUniqueOrThrow({
@@ -32,7 +46,8 @@ export const holdService = {
         })
 
         if (existingHold) {
-          throw new Error('Item already has an active hold')
+          logger.info('Item already has an active hold', { itemId })
+          return existingHold
         }
 
         const expiresAt = new Date(Date.now() + ttlMinutes * 60 * 1000)
@@ -56,6 +71,7 @@ export const holdService = {
             itemId,
             locationId: item.locationId,
             source: options?.source || 'system',
+            idempotencyKey: options?.idempotencyKey,
             metadata: {
               holdId: hold.id,
               expiresAt: expiresAt.toISOString(),

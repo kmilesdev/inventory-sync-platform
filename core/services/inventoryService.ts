@@ -2,6 +2,8 @@ import { prisma } from '@/lib/db'
 import { withItemLock } from '@/lib/redis'
 import { ItemStatus, InventoryEventType } from '@prisma/client'
 import { getConfig, HoldPolicy } from '@/lib/config'
+import { checkIdempotency } from '@/lib/idempotency'
+import { logger } from '@/lib/logger'
 
 export interface CreateItemInput {
   sku: string
@@ -30,6 +32,17 @@ export interface SellOptions {
   source?: string
   isManagerOverride?: boolean
   metadata?: Record<string, unknown>
+  idempotencyKey?: string
+}
+
+export interface TransferOptions {
+  source?: string
+  idempotencyKey?: string
+}
+
+export interface AdjustOptions {
+  source?: string
+  idempotencyKey?: string
 }
 
 function getHoldPolicy(): HoldPolicy {
@@ -120,6 +133,15 @@ export const inventoryService = {
   async markSold(itemId: string, options?: SellOptions) {
     const policy = getHoldPolicy()
 
+    if (options?.idempotencyKey) {
+      const check = await checkIdempotency(options.idempotencyKey)
+      if (check.exists) {
+        logger.info('Idempotent sell operation skipped', { itemId, idempotencyKey: options.idempotencyKey })
+        const item = await prisma.item.findUnique({ where: { id: itemId } })
+        return item
+      }
+    }
+
     return withItemLock(itemId, async () => {
       return prisma.$transaction(async (tx) => {
         const item = await tx.item.findUniqueOrThrow({
@@ -127,7 +149,8 @@ export const inventoryService = {
         })
 
         if (item.status === ItemStatus.SOLD) {
-          throw new Error('Item is already sold')
+          logger.info('Item already sold', { itemId })
+          return item
         }
 
         if (item.status === ItemStatus.RESERVED) {
@@ -183,6 +206,7 @@ export const inventoryService = {
             itemId: soldItem.id,
             locationId: soldItem.locationId,
             source: options?.source || 'system',
+            idempotencyKey: options?.idempotencyKey,
             metadata: {
               channel: options?.channel,
               isManagerOverride: options?.isManagerOverride,
@@ -228,7 +252,19 @@ export const inventoryService = {
     })
   },
 
-  async transferItem(itemId: string, toLocationId: string, source?: string) {
+  async transferItem(itemId: string, toLocationId: string, options?: TransferOptions) {
+    if (options?.idempotencyKey) {
+      const check = await checkIdempotency(options.idempotencyKey)
+      if (check.exists) {
+        logger.info('Idempotent transfer operation skipped', { itemId, idempotencyKey: options.idempotencyKey })
+        const transfer = await prisma.transfer.findFirst({
+          where: { itemId },
+          orderBy: { createdAt: 'desc' },
+        })
+        return transfer
+      }
+    }
+
     return withItemLock(itemId, async () => {
       return prisma.$transaction(async (tx) => {
         const item = await tx.item.findUniqueOrThrow({
@@ -260,7 +296,8 @@ export const inventoryService = {
             type: InventoryEventType.TRANSFERRED_OUT,
             itemId,
             locationId: fromLocationId,
-            source: source || 'system',
+            source: options?.source || 'system',
+            idempotencyKey: options?.idempotencyKey,
             metadata: { transferId: transfer.id, toLocationId },
           },
         })
@@ -315,8 +352,17 @@ export const inventoryService = {
     itemId: string,
     newStatus: ItemStatus,
     reason: string,
-    source?: string
+    options?: AdjustOptions
   ) {
+    if (options?.idempotencyKey) {
+      const check = await checkIdempotency(options.idempotencyKey)
+      if (check.exists) {
+        logger.info('Idempotent adjust operation skipped', { itemId, idempotencyKey: options.idempotencyKey })
+        const item = await prisma.item.findUnique({ where: { id: itemId } })
+        return item
+      }
+    }
+
     return withItemLock(itemId, async () => {
       return prisma.$transaction(async (tx) => {
         const oldItem = await tx.item.findUniqueOrThrow({
@@ -333,7 +379,8 @@ export const inventoryService = {
             type: InventoryEventType.ADJUSTED,
             itemId: item.id,
             locationId: item.locationId,
-            source: source || 'system',
+            source: options?.source || 'system',
+            idempotencyKey: options?.idempotencyKey,
             metadata: {
               reason,
               previousStatus: oldItem.status,

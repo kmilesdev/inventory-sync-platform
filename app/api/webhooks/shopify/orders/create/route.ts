@@ -24,10 +24,14 @@ export async function POST(request: NextRequest) {
     return result.error
   }
 
-  const { body, eventId } = result
+  const { body, eventId, orgId } = result
   const order = body as ShopifyOrder
 
-  const idempotencyCheck = await checkIdempotency(eventId, 'orders/create')
+  if (!orgId) {
+    return NextResponse.json({ error: 'No org found for Shopify webhook' }, { status: 400 })
+  }
+
+  const idempotencyCheck = await checkIdempotency(eventId, 'orders/create', orgId)
   if (idempotencyCheck.isDuplicate) {
     return NextResponse.json({
       success: true,
@@ -64,10 +68,15 @@ export async function POST(request: NextRequest) {
 
     try {
       await prisma.$transaction(async (tx) => {
-        await tx.item.update({
-          where: { id: item.id },
-          data: { status: 'SOLD' },
+        const idempotencyKey = `webhook:orders/create:${eventId}:${item.id}`
+        
+        const existingEvent = await tx.inventoryEvent.findUnique({
+          where: { idempotencyKey },
         })
+        
+        if (existingEvent) {
+          return
+        }
 
         await tx.inventoryEvent.create({
           data: {
@@ -75,6 +84,7 @@ export async function POST(request: NextRequest) {
             itemId: item.id,
             locationId: item.locationId,
             source: 'shopify-webhook',
+            idempotencyKey,
             metadata: {
               orderId: order.id,
               orderNumber: order.order_number,
@@ -83,6 +93,11 @@ export async function POST(request: NextRequest) {
               webhookEventId: eventId,
             },
           },
+        })
+
+        await tx.item.update({
+          where: { id: item.id },
+          data: { status: 'SOLD' },
         })
 
         await tx.hold.deleteMany({
@@ -96,11 +111,14 @@ export async function POST(request: NextRequest) {
         variantId: externalVariantId,
       })
     } catch (error) {
+      if ((error as { code?: string }).code === 'P2002') {
+        continue
+      }
       errors.push(`Failed to process item ${item.sku}: ${error instanceof Error ? error.message : 'Unknown error'}`)
     }
   }
 
-  await markEventProcessed(eventId, 'orders/create', {
+  await markEventProcessed(eventId, 'orders/create', orgId, {
     orderId: order.id,
     orderNumber: order.order_number,
     processedCount: processedItems.length,

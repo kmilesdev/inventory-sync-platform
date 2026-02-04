@@ -2,11 +2,12 @@ import { NextRequest, NextResponse } from 'next/server'
 import crypto from 'crypto'
 import { getConfig } from '@/lib/config'
 import { prisma } from '@/lib/db'
+import { logger } from '@/lib/logger'
 
 export async function verifyAndParseWebhook(
   request: NextRequest,
   topic: string
-): Promise<{ valid: false; error: NextResponse } | { valid: true; body: unknown; eventId: string }> {
+): Promise<{ valid: false; error: NextResponse } | { valid: true; body: unknown; eventId: string; shopDomain: string; orgId: string | null }> {
   const config = getConfig()
   const secret = config.shopify.webhookSecret
 
@@ -23,6 +24,7 @@ export async function verifyAndParseWebhook(
   const hmacHeader = request.headers.get('x-shopify-hmac-sha256')
   const shopifyTopic = request.headers.get('x-shopify-topic')
   const webhookId = request.headers.get('x-shopify-webhook-id')
+  const shopDomain = request.headers.get('x-shopify-shop-domain') || ''
 
   if (!hmacHeader) {
     return {
@@ -89,18 +91,33 @@ export async function verifyAndParseWebhook(
     }
   }
 
-  return { valid: true, body, eventId: webhookId }
+  const org = await prisma.org.findFirst({
+    where: {
+      locations: {
+        some: {
+          externalSystem: 'shopify',
+        },
+      },
+    },
+    select: { id: true },
+  })
+
+  return { valid: true, body, eventId: webhookId, shopDomain, orgId: org?.id || null }
 }
 
 export async function checkIdempotency(
   eventId: string,
-  topic: string
+  topic: string,
+  orgId: string
 ): Promise<{ isDuplicate: boolean }> {
   const existing = await prisma.webhookEvent.findUnique({
-    where: { eventId },
+    where: {
+      eventId_orgId: { eventId, orgId },
+    },
   })
 
   if (existing) {
+    logger.debug('Webhook already processed', { eventId, topic, orgId })
     return { isDuplicate: true }
   }
 
@@ -110,14 +127,24 @@ export async function checkIdempotency(
 export async function markEventProcessed(
   eventId: string,
   topic: string,
+  orgId: string,
   payload?: unknown
 ): Promise<void> {
-  await prisma.webhookEvent.create({
-    data: {
-      eventId,
-      topic,
-      source: 'shopify',
-      payload: payload as object,
-    },
-  })
+  try {
+    await prisma.webhookEvent.create({
+      data: {
+        eventId,
+        topic,
+        source: 'shopify',
+        orgId,
+        payload: payload as object,
+      },
+    })
+  } catch (error) {
+    if ((error as { code?: string }).code === 'P2002') {
+      logger.debug('Webhook event already recorded', { eventId, topic, orgId })
+      return
+    }
+    throw error
+  }
 }

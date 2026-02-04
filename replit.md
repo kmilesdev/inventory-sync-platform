@@ -67,6 +67,16 @@ See `.env.example` for all available variables. Config is validated at startup v
 
 ## Recent Changes
 
+- 2026-02-04: Step 2 - Inventory ledger + idempotency + webhook dedupe
+  - InventoryEvent has unique idempotencyKey field for deduplication
+  - lib/idempotency.ts provides checkIdempotency, withIdempotency helpers
+  - inventoryService methods (markSold, transferItem, adjustItem) check idempotency
+  - holdService.reserveItem checks idempotency before processing
+  - WebhookEvent uses composite unique key (eventId, orgId) for org-scoped dedupe
+  - All webhook handlers pass orgId for deduplication
+  - Webhook-created inventory events include deterministic idempotencyKey
+  - Write operations are safe to retry without duplicating events
+
 - 2026-02-04: Step 1 - Multi-tenant org model + RBAC
   - Added Org (tenant) table with slug unique identifier
   - Users, Locations, WebhookEvents belong to an org

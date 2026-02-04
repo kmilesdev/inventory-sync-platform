@@ -71,15 +71,16 @@ model Item {
 }
 
 model InventoryEvent {
-  id         String             @id @default(cuid())
-  type       InventoryEventType
-  itemId     String
-  item       Item               @relation(fields: [itemId], references: [id])
-  locationId String
-  location   Location           @relation(fields: [locationId], references: [id])
-  source     String?
-  metadata   Json?
-  createdAt  DateTime           @default(now())
+  id             String             @id @default(cuid())
+  type           InventoryEventType
+  itemId         String
+  item           Item               @relation(fields: [itemId], references: [id])
+  locationId     String
+  location       Location           @relation(fields: [locationId], references: [id])
+  source         String?
+  idempotencyKey String?            @unique
+  metadata       Json?
+  createdAt      DateTime           @default(now())
 
   @@index([itemId])
   @@index([locationId])
@@ -228,7 +229,7 @@ enum OrderStatus {
 
 model WebhookEvent {
   id          String   @id @default(cuid())
-  eventId     String   @unique
+  eventId     String
   topic       String
   source      String
   orgId       String
@@ -236,6 +237,7 @@ model WebhookEvent {
   processedAt DateTime @default(now())
   payload     Json?
 
+  @@unique([eventId, orgId])
   @@index([topic])
   @@index([source])
   @@index([orgId])
