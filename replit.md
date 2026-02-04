@@ -27,6 +27,9 @@ Full-stack TypeScript admin dashboard built with Next.js 14 (App Router), Prisma
 - `lib/redis.ts` - Redis client with caching helpers
 - `lib/config.ts` - Environment variable validation and config loader
 - `core/models/index.ts` - TypeScript interfaces for Location, Item, InventoryEvent, Hold, Transfer, User
+- `core/services/inventoryService.ts` - Create, update, transfer, sell, return items with ledger
+- `core/services/holdService.ts` - Reserve items with TTL, release holds, cleanup expired
+- `core/services/reconcileService.ts` - Compare internal vs external inventory
 - `connectors/shopify/index.ts` - Shopify API adapter scaffold
 
 ## Development Commands
@@ -36,6 +39,7 @@ npm run dev          # Start dev server (port 5000)
 npm run db:migrate   # Run database migrations
 npm run db:seed      # Seed sample data
 npm run db:generate  # Regenerate Prisma client
+npm run test:services # Run service tests
 ```
 
 ## Environment Variables
@@ -59,6 +63,12 @@ See `.env.example` for all available variables. Config is validated at startup v
 (None recorded yet)
 
 ## Recent Changes
+
+- 2026-02-04: Implemented core services with transactional event logging
+  - inventoryService: createItem, updateItem, markSold, markReturned, transferItem, receiveTransfer, adjustItem, setLocation
+  - holdService: reserveItem, releaseHold, isHeld, getActiveHold, cleanupExpiredHolds
+  - reconcileService: getInternalInventorySummary, reconcileWithExternal, validateItemHistory
+  - Test script (npm run test:services) exercises all operations
 
 - 2026-02-04: Added multi-location resale inventory schema
   - Location, Item, InventoryEvent, Hold, Transfer, User models

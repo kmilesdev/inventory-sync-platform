@@ -1,3 +1,7 @@
+export { inventoryService } from './inventoryService'
+export { holdService } from './holdService'
+export { reconcileService } from './reconcileService'
+
 export abstract class BaseService<T> {
   abstract findById(id: string): Promise<T | null>
   abstract findAll(): Promise<T[]>
