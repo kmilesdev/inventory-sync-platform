@@ -288,6 +288,7 @@ export async function syncProducts(options: {
               size,
               price,
               locationId: location.id,
+              externalInventoryItemId: variant.inventory_item_id.toString(),
             },
           })
           result.updated++
@@ -312,6 +313,7 @@ export async function syncProducts(options: {
               locationId: location.id,
               externalProductId,
               externalVariantId,
+              externalInventoryItemId: variant.inventory_item_id.toString(),
             },
           })
 

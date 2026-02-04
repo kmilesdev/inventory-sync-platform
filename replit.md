@@ -65,6 +65,13 @@ See `.env.example` for all available variables. Config is validated at startup v
 
 ## Recent Changes
 
+- 2026-02-04: Added Shopify webhook endpoints with idempotency
+  - POST /api/webhooks/shopify/orders/create - marks items SOLD based on variant IDs
+  - POST /api/webhooks/shopify/inventory_levels/update - updates item status/location
+  - Webhook signature verification using HMAC-SHA256
+  - Idempotency via WebhookEvent table tracking processed webhook IDs
+  - All handlers write InventoryEvent ledger rows with metadata
+
 - 2026-02-04: Implemented Shopify connector with sync endpoints
   - Webhook signature verification using HMAC-SHA256
   - Pull and sync Shopify locations to Location table

@@ -35,9 +35,10 @@ model Item {
   status            ItemStatus      @default(IN_STOCK)
   locationId        String
   location          Location        @relation(fields: [locationId], references: [id])
-  externalProductId String?
-  externalVariantId String?
-  createdAt         DateTime        @default(now())
+  externalProductId     String?
+  externalVariantId     String?
+  externalInventoryItemId String?
+  createdAt             DateTime        @default(now())
   updatedAt         DateTime        @updatedAt
   events            InventoryEvent[]
   holds             Hold[]
@@ -46,6 +47,7 @@ model Item {
   @@index([locationId])
   @@index([status])
   @@index([externalProductId])
+  @@index([externalInventoryItemId])
   @@index([category])
 }
 
@@ -189,4 +191,16 @@ enum OrderStatus {
   shipped
   delivered
   cancelled
+}
+
+model WebhookEvent {
+  id          String   @id @default(cuid())
+  eventId     String   @unique
+  topic       String
+  source      String
+  processedAt DateTime @default(now())
+  payload     Json?
+
+  @@index([topic])
+  @@index([source])
 }
