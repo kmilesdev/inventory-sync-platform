@@ -7,9 +7,22 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+model Org {
+  id        String     @id @default(cuid())
+  name      String
+  slug      String     @unique
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  users     User[]
+  locations Location[]
+  webhookEvents WebhookEvent[]
+}
+
 model Location {
   id             String           @id @default(cuid())
   name           String
+  orgId          String
+  org            Org              @relation(fields: [orgId], references: [id])
   externalSystem String?
   externalId     String?
   createdAt      DateTime         @default(now())
@@ -21,6 +34,7 @@ model Location {
 
   @@unique([externalSystem, externalId])
   @@index([externalSystem])
+  @@index([orgId])
 }
 
 model Item {
@@ -109,8 +123,12 @@ model User {
   passwordHash String?
   name         String?
   role         UserRole @default(STAFF)
+  orgId        String
+  org          Org      @relation(fields: [orgId], references: [id])
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
+
+  @@index([orgId])
 }
 
 model Product {
@@ -194,6 +212,9 @@ enum TransferStatus {
 enum UserRole {
   ADMIN
   MANAGER
+  INTAKE
+  CASHIER
+  AUDITOR
   STAFF
 }
 
@@ -210,9 +231,12 @@ model WebhookEvent {
   eventId     String   @unique
   topic       String
   source      String
+  orgId       String
+  org         Org      @relation(fields: [orgId], references: [id])
   processedAt DateTime @default(now())
   payload     Json?
 
   @@index([topic])
   @@index([source])
+  @@index([orgId])
 }

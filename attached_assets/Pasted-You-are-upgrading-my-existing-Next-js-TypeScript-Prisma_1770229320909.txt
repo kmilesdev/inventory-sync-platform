@@ -1,0 +1,108 @@
+You are upgrading my existing Next.js + TypeScript + Prisma/Postgres + Redis multi-location resale inventory app.
+Goal: make it enterprise-grade (security, auditability, reconciliation, workflows, analytics) WITHOUT rewriting everything.
+
+Rules (important):
+
+Work in SMALL steps. After each step, ensure the app still runs.
+
+Prefer editing existing files over creating many new ones.
+
+Before coding: briefly list the files you will change/create for Step 1 only.
+
+After each step: give me a short “Run checklist” (commands + what to click).
+
+Step 1: Multi-tenant org model + RBAC
+
+Implement:
+
+Org (tenant) table
+
+Users belong to an org
+
+Locations belong to an org
+
+Items belong to a location (and therefore org)
+
+RBAC roles: ADMIN, MANAGER, INTAKE, CASHIER, AUDITOR
+
+Basic auth (simple email+password or magic link is fine) + session/JWT
+
+Protect all dashboard routes + API routes by auth + org scope + role
+
+Update Prisma schema + migrations + seed data (1 org, 3 locations, 10 items, 2 users).
+
+Step 2: Inventory ledger + idempotency + webhook dedupe
+
+Implement:
+
+InventoryEvent ledger is the source of truth (append-only events)
+
+Idempotency keys for all “write” operations (sell, reserve, transfer, adjust)
+
+Webhook deduplication table (store webhook event id + org)
+
+All write endpoints must be safe to retry without duplicating events
+
+Step 3: Reconciliation engine + UI
+
+Implement:
+
+Reconciliation job (manual trigger button + nightly cron placeholder)
+
+Compare external connector inventory vs our ledger state
+
+“Drift report” UI: list mismatches + allow MANAGER/ADMIN to approve fixes
+
+Apply fixes as ledger events (never mutate history silently)
+
+Step 4: Anti-double-sell protection (enterprise)
+
+Improve holds/reservations:
+
+Redis lock around reserve/sell
+
+Hold TTL (10–15 mins)
+
+Policies: FIRST_ACTION_WINS, IN_STORE_WINS, MANAGER_OVERRIDE
+
+UI: active holds, release hold, override with reason (audited)
+
+Step 5: Ops workflows (resale-specific)
+
+Add workflow UIs:
+
+Intake flow: photos (URL upload ok), condition grade, authentication notes, cost/payout terms
+
+Transfers: create → in transit → received (chain-of-custody log)
+
+Returns: return reasons + restock vs damage + audit
+
+Step 6: Executive analytics dashboards
+
+Add dashboards (filterable by date/location/category/user):
+
+Sell-through rate
+
+Avg days-to-sell
+
+Estimated margin (price - cost/payout)
+
+Shrink indicators (adjustments, missing transfers, unusual refunds)
+
+Prevented double-sells count + “saved revenue estimate”
+
+Provide CSV export.
+
+Step 7: Connectors settings + API keys
+
+Add:
+
+Connector settings page (status, last sync, errors)
+
+Public REST API (read-only first) + API keys per org + scoped permissions
+
+Health check endpoint + structured logs
+
+Start with Shopify connector if it exists; otherwise scaffold it but don’t get stuck.
+
+Begin Step 1 now.

@@ -6,6 +6,7 @@ export interface SessionData {
   userId?: string
   email?: string
   role?: string
+  orgId?: string
   isLoggedIn: boolean
 }
 
@@ -32,11 +33,12 @@ export async function getSession() {
   return getIronSession<SessionData>(cookieStore, getSessionOptions())
 }
 
-export async function createSession(userId: string, email: string, role: string) {
+export async function createSession(userId: string, email: string, role: string, orgId: string) {
   const session = await getSession()
   session.userId = userId
   session.email = email
   session.role = role
+  session.orgId = orgId
   session.isLoggedIn = true
   await session.save()
 }

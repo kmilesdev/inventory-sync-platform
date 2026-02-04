@@ -8,6 +8,7 @@ export type SessionUser = {
   id: string
   email: string
   role: UserRole
+  orgId: string
 }
 
 export async function getCurrentUser(): Promise<SessionUser | null> {
@@ -19,7 +20,7 @@ export async function getCurrentUser(): Promise<SessionUser | null> {
 
   const user = await prisma.user.findUnique({
     where: { id: session.userId },
-    select: { id: true, email: true, role: true },
+    select: { id: true, email: true, role: true, orgId: true },
   })
 
   return user
@@ -42,7 +43,7 @@ export async function login(email: string, password: string): Promise<{ success:
     return { success: false, error: 'Invalid email or password' }
   }
 
-  await createSession(user.id, user.email, user.role)
+  await createSession(user.id, user.email, user.role, user.orgId)
   logger.auth('login', user.id)
   
   return { success: true }
@@ -58,7 +59,9 @@ export async function logout(): Promise<void> {
 export async function register(
   email: string,
   password: string,
-  name?: string
+  orgId: string,
+  name?: string,
+  role?: UserRole
 ): Promise<{ success: boolean; error?: string; userId?: string }> {
   const existing = await prisma.user.findUnique({
     where: { email },
@@ -75,7 +78,8 @@ export async function register(
       email,
       passwordHash,
       name,
-      role: 'STAFF',
+      role: role || 'STAFF',
+      orgId,
     },
   })
 
@@ -112,12 +116,24 @@ export function canManageLocations(user: SessionUser): boolean {
   return user.role === 'ADMIN' || user.role === 'MANAGER'
 }
 
+export function canIntake(user: SessionUser): boolean {
+  return ['ADMIN', 'MANAGER', 'INTAKE'].includes(user.role)
+}
+
+export function canSell(user: SessionUser): boolean {
+  return ['ADMIN', 'MANAGER', 'CASHIER'].includes(user.role)
+}
+
+export function canAudit(user: SessionUser): boolean {
+  return ['ADMIN', 'MANAGER', 'AUDITOR'].includes(user.role)
+}
+
 export function canCreateTransfers(user: SessionUser): boolean {
-  return true
+  return ['ADMIN', 'MANAGER', 'INTAKE', 'STAFF'].includes(user.role)
 }
 
 export function canReceiveTransfers(user: SessionUser): boolean {
-  return true
+  return ['ADMIN', 'MANAGER', 'INTAKE', 'STAFF'].includes(user.role)
 }
 
 export function canReleaseHolds(user: SessionUser): boolean {
@@ -126,4 +142,12 @@ export function canReleaseHolds(user: SessionUser): boolean {
 
 export function canOverrideSell(user: SessionUser): boolean {
   return user.role === 'ADMIN' || user.role === 'MANAGER'
+}
+
+export function canViewReports(user: SessionUser): boolean {
+  return ['ADMIN', 'MANAGER', 'AUDITOR'].includes(user.role)
+}
+
+export function canManageUsers(user: SessionUser): boolean {
+  return user.role === 'ADMIN'
 }

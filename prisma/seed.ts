@@ -1,9 +1,22 @@
 import { PrismaClient, ItemStatus, InventoryEventType } from '@prisma/client'
+import bcrypt from 'bcryptjs'
 
 const prisma = new PrismaClient()
 
 async function main() {
   console.log('Seeding database...')
+
+  const org = await prisma.org.upsert({
+    where: { slug: 'demo-resale' },
+    update: {},
+    create: {
+      id: 'org-demo-resale',
+      name: 'Demo Resale Co',
+      slug: 'demo-resale',
+    },
+  })
+
+  console.log('Seeded org:', org)
 
   const location1 = await prisma.location.upsert({
     where: { id: 'loc-warehouse-main' },
@@ -11,6 +24,7 @@ async function main() {
     create: {
       id: 'loc-warehouse-main',
       name: 'Main Warehouse',
+      orgId: org.id,
       externalSystem: 'shopify',
       externalId: 'loc_12345',
     },
@@ -22,6 +36,7 @@ async function main() {
     create: {
       id: 'loc-store-downtown',
       name: 'Downtown Store',
+      orgId: org.id,
       externalSystem: 'shopify',
       externalId: 'loc_12346',
     },
@@ -33,6 +48,7 @@ async function main() {
     create: {
       id: 'loc-store-mall',
       name: 'Mall Location',
+      orgId: org.id,
       externalSystem: 'shopify',
       externalId: 'loc_12347',
     },
@@ -83,16 +99,39 @@ async function main() {
     console.log(`Seeded item: ${item.title} at ${itemData.locationId}`)
   }
 
+  const adminPasswordHash = await bcrypt.hash('admin123', 10)
+  const managerPasswordHash = await bcrypt.hash('manager123', 10)
+
   const adminUser = await prisma.user.upsert({
     where: { email: 'admin@example.com' },
     update: {},
     create: {
       email: 'admin@example.com',
+      name: 'Admin User',
+      passwordHash: adminPasswordHash,
       role: 'ADMIN',
+      orgId: org.id,
     },
   })
 
-  console.log('Seeded admin user:', adminUser)
+  const managerUser = await prisma.user.upsert({
+    where: { email: 'manager@example.com' },
+    update: {},
+    create: {
+      email: 'manager@example.com',
+      name: 'Manager User',
+      passwordHash: managerPasswordHash,
+      role: 'MANAGER',
+      orgId: org.id,
+    },
+  })
+
+  console.log('Seeded users:', { adminUser, managerUser })
+  console.log('')
+  console.log('=== Login Credentials ===')
+  console.log('Admin:   admin@example.com / admin123')
+  console.log('Manager: manager@example.com / manager123')
+  console.log('')
   console.log('Database seeding completed!')
 }
 
