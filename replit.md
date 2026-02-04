@@ -65,6 +65,16 @@ See `.env.example` for all available variables. Config is validated at startup v
 
 ## Recent Changes
 
+- 2026-02-04: Implemented Shopify connector with sync endpoints
+  - Webhook signature verification using HMAC-SHA256
+  - Pull and sync Shopify locations to Location table
+  - Pull and sync products/variants (one-of-one items with inventory=1) to Item table
+  - Maps externalSystem='shopify' and externalId for locations
+  - Maps externalProductId/externalVariantId for items
+  - POST /api/shopify/sync/locations - sync Shopify locations
+  - POST /api/shopify/sync/products - sync one-of-one items
+  - Admin token auth via Authorization: Bearer <ADMIN_API_TOKEN> header
+
 - 2026-02-04: Built admin dashboard UI with role-based access
   - Overview page with stats (items, locations, holds, in-transit)
   - Locations page with list, create, edit (admin/manager only)

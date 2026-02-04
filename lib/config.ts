@@ -10,6 +10,10 @@ const envVars: EnvVarConfig[] = [
   { name: 'APP_URL', required: false },
   { name: 'SESSION_SECRET', required: false },
   { name: 'HOLD_POLICY', required: false, default: 'FIRST_ACTION_WINS' },
+  { name: 'ADMIN_API_TOKEN', required: false },
+  { name: 'SHOPIFY_SHOP_DOMAIN', required: false },
+  { name: 'SHOPIFY_ACCESS_TOKEN', required: false },
+  { name: 'SHOPIFY_API_VERSION', required: false, default: '2024-01' },
   { name: 'SHOPIFY_API_KEY', required: false },
   { name: 'SHOPIFY_API_SECRET', required: false },
   { name: 'SHOPIFY_SCOPES', required: false, default: 'read_products,read_inventory,read_locations,read_orders,write_inventory,write_products' },
@@ -98,11 +102,15 @@ export function loadConfig() {
         : 'FIRST_ACTION_WINS' as HoldPolicy,
     },
     shopify: {
+      shopDomain: process.env.SHOPIFY_SHOP_DOMAIN,
+      accessToken: process.env.SHOPIFY_ACCESS_TOKEN,
+      apiVersion: process.env.SHOPIFY_API_VERSION || '2024-01',
       apiKey: process.env.SHOPIFY_API_KEY,
       apiSecret: process.env.SHOPIFY_API_SECRET,
       scopes: process.env.SHOPIFY_SCOPES || 'read_products,read_inventory,read_locations,read_orders,write_inventory,write_products',
       webhookSecret: process.env.SHOPIFY_WEBHOOK_SECRET,
     },
+    adminApiToken: process.env.ADMIN_API_TOKEN,
   }
 }
 
