@@ -7,6 +7,103 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+model Location {
+  id             String           @id @default(cuid())
+  name           String
+  externalSystem String?
+  externalId     String?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  items          Item[]
+  events         InventoryEvent[]
+  transfersFrom  Transfer[]       @relation("TransferFrom")
+  transfersTo    Transfer[]       @relation("TransferTo")
+
+  @@unique([externalSystem, externalId])
+  @@index([externalSystem])
+}
+
+model Item {
+  id                String          @id @default(cuid())
+  sku               String          @unique
+  title             String
+  category          String?
+  size              String?
+  condition         String?
+  price             Decimal         @db.Decimal(10, 2)
+  cost              Decimal?        @db.Decimal(10, 2)
+  status            ItemStatus      @default(IN_STOCK)
+  locationId        String
+  location          Location        @relation(fields: [locationId], references: [id])
+  externalProductId String?
+  externalVariantId String?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+  events            InventoryEvent[]
+  holds             Hold[]
+  transfers         Transfer[]
+
+  @@index([locationId])
+  @@index([status])
+  @@index([externalProductId])
+  @@index([category])
+}
+
+model InventoryEvent {
+  id         String             @id @default(cuid())
+  type       InventoryEventType
+  itemId     String
+  item       Item               @relation(fields: [itemId], references: [id])
+  locationId String
+  location   Location           @relation(fields: [locationId], references: [id])
+  source     String?
+  metadata   Json?
+  createdAt  DateTime           @default(now())
+
+  @@index([itemId])
+  @@index([locationId])
+  @@index([type])
+  @@index([createdAt])
+}
+
+model Hold {
+  id        String   @id @default(cuid())
+  itemId    String
+  item      Item     @relation(fields: [itemId], references: [id])
+  expiresAt DateTime
+  reason    String?
+  createdAt DateTime @default(now())
+
+  @@index([itemId])
+  @@index([expiresAt])
+}
+
+model Transfer {
+  id             String         @id @default(cuid())
+  itemId         String
+  item           Item           @relation(fields: [itemId], references: [id])
+  fromLocationId String
+  fromLocation   Location       @relation("TransferFrom", fields: [fromLocationId], references: [id])
+  toLocationId   String
+  toLocation     Location       @relation("TransferTo", fields: [toLocationId], references: [id])
+  status         TransferStatus @default(PENDING)
+  createdAt      DateTime       @default(now())
+  receivedAt     DateTime?
+
+  @@index([itemId])
+  @@index([fromLocationId])
+  @@index([toLocationId])
+  @@index([status])
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  role      UserRole @default(STAFF)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
 model Product {
   id          String   @id @default(cuid())
   title       String
@@ -50,6 +147,40 @@ model Order {
 
   @@index([externalId, source])
   @@index([customerId])
+}
+
+enum ItemStatus {
+  IN_STOCK
+  RESERVED
+  SOLD
+  IN_TRANSIT
+  DAMAGED
+  RETURNED
+}
+
+enum InventoryEventType {
+  CREATED
+  UPDATED
+  RESERVED
+  RELEASED
+  SOLD
+  RETURNED
+  TRANSFERRED_OUT
+  TRANSFERRED_IN
+  ADJUSTED
+}
+
+enum TransferStatus {
+  PENDING
+  IN_TRANSIT
+  RECEIVED
+  CANCELLED
+}
+
+enum UserRole {
+  ADMIN
+  MANAGER
+  STAFF
 }
 
 enum OrderStatus {

@@ -26,7 +26,7 @@ Full-stack TypeScript admin dashboard built with Next.js 14 (App Router), Prisma
 - `lib/db.ts` - Prisma client singleton
 - `lib/redis.ts` - Redis client with caching helpers
 - `lib/config.ts` - Environment variable validation and config loader
-- `core/models/index.ts` - TypeScript interfaces for Product, Order, Customer
+- `core/models/index.ts` - TypeScript interfaces for Location, Item, InventoryEvent, Hold, Transfer, User
 - `connectors/shopify/index.ts` - Shopify API adapter scaffold
 
 ## Development Commands
@@ -59,6 +59,12 @@ See `.env.example` for all available variables. Config is validated at startup v
 (None recorded yet)
 
 ## Recent Changes
+
+- 2026-02-04: Added multi-location resale inventory schema
+  - Location, Item, InventoryEvent, Hold, Transfer, User models
+  - Item status: IN_STOCK, RESERVED, SOLD, IN_TRANSIT, DAMAGED, RETURNED
+  - Event types: CREATED, UPDATED, RESERVED, RELEASED, SOLD, RETURNED, TRANSFERRED_OUT, TRANSFERRED_IN, ADJUSTED
+  - Seed script creates 3 demo locations and 10 demo items
 
 - 2026-02-03: Added config loader with env validation
   - Created .env.example with all environment variables
