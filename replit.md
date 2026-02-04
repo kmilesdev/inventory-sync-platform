@@ -30,7 +30,9 @@ Full-stack TypeScript admin dashboard built with Next.js 14 (App Router), Prisma
 - `core/services/inventoryService.ts` - Create, update, transfer, sell, return items with ledger
 - `core/services/holdService.ts` - Reserve items with TTL, release holds, cleanup expired
 - `core/services/reconcileService.ts` - Compare internal vs external inventory
-- `connectors/shopify/index.ts` - Shopify API adapter scaffold
+- `connectors/base/index.ts` - Base connector interface (Connector, BaseConnector)
+- `connectors/shopify/index.ts` - Shopify connector implementing base interface
+- `connectors/csv/index.ts` - CSV connector for importing items/locations from files
 
 ## Development Commands
 
@@ -64,6 +66,13 @@ See `.env.example` for all available variables. Config is validated at startup v
 (None recorded yet)
 
 ## Recent Changes
+
+- 2026-02-04: Added connector interface and CSV fallback
+  - Created /connectors/base/index.ts with Connector interface
+  - Interface includes: supportsWebhooks, pullLocations, pullItemsOrCatalog, pullOrders, pushInventoryAdjustment, reconcile
+  - Refactored ShopifyConnector class to implement BaseConnector
+  - Added CSVConnector stub for importing items/locations from CSV files
+  - CSV connector supports loading data via loadLocationsFromCSV() and loadItemsFromCSV()
 
 - 2026-02-04: Added resale-specific fields and flows
   - Item model extended: conditionGrade, authenticationNotes, photos (JSON array), subStatus (BACKROOM/FLOOR)
