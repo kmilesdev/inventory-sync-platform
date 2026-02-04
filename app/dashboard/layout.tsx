@@ -8,6 +8,7 @@ const navItems = [
   { href: '/dashboard/items', label: 'Items' },
   { href: '/dashboard/transfers', label: 'Transfers' },
   { href: '/dashboard/holds', label: 'Holds' },
+  { href: '/dashboard/reports', label: 'Reports' },
 ]
 
 export default async function DashboardLayout({

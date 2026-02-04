@@ -67,6 +67,13 @@ See `.env.example` for all available variables. Config is validated at startup v
 
 ## Recent Changes
 
+- 2026-02-04: Added reporting pages and audit log
+  - Reports page at /dashboard/reports with sell-through by location/category
+  - Days-to-sell average by category metric
+  - Cancellation risk counter (double-sell prevented events)
+  - Audit Log page at /dashboard/reports/audit with filters for type, source, location
+  - Paginated event list with links to items
+
 - 2026-02-04: Added connector interface and CSV fallback
   - Created /connectors/base/index.ts with Connector interface
   - Interface includes: supportsWebhooks, pullLocations, pullItemsOrCatalog, pullOrders, pushInventoryAdjustment, reconcile
