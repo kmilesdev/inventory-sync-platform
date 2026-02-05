@@ -21,6 +21,9 @@ model Org {
   apiKeys   ApiKey[]
   features  OrgFeature[]
   channels  Channel[]
+  settings  OrgSettings?
+  customPermissions CustomRolePermission[]
+  dataExports DataExport[]
 }
 
 model Location {
@@ -100,6 +103,10 @@ model InventoryEvent {
   source         String?
   idempotencyKey String?            @unique
   metadata       Json?
+  prevHash       String?
+  currentHash    String?
+  actorId        String?
+  actorEmail     String?
   createdAt      DateTime           @default(now())
   driftItems     DriftItem[]
 
@@ -107,6 +114,7 @@ model InventoryEvent {
   @@index([locationId])
   @@index([type])
   @@index([createdAt])
+  @@index([currentHash])
 }
 
 model Hold {
@@ -501,4 +509,55 @@ enum ListingStatus {
   SOLD
   ENDED
   ERROR
+}
+
+// Premium Module E: Advanced Security
+model OrgSettings {
+  id             String   @id @default(cuid())
+  orgId          String   @unique
+  org            Org      @relation(fields: [orgId], references: [id])
+  ssoEnabled     Boolean  @default(false)
+  ssoProvider    String?
+  ssoConfig      Json?
+  ipAllowlist    String[]
+  dataRetentionDays Int?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+model CustomRolePermission {
+  id         String   @id @default(cuid())
+  orgId      String
+  org        Org      @relation(fields: [orgId], references: [id])
+  role       String
+  permission String
+  granted    Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([orgId, role, permission])
+  @@index([orgId])
+}
+
+model DataExport {
+  id        String   @id @default(cuid())
+  orgId     String
+  org       Org      @relation(fields: [orgId], references: [id])
+  type      String
+  status    ExportStatus @default(PENDING)
+  filePath  String?
+  fileSize  Int?
+  requestedBy String
+  createdAt DateTime @default(now())
+  completedAt DateTime?
+
+  @@index([orgId])
+  @@index([status])
+}
+
+enum ExportStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
 }
