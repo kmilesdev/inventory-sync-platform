@@ -9,6 +9,7 @@ const baseNavItems = [
   { href: '/dashboard/locations', label: 'Locations', roles: null },
   { href: '/dashboard/items', label: 'Items', roles: null },
   { href: '/dashboard/transfers', label: 'Transfers', roles: null },
+  { href: '/dashboard/returns', label: 'Returns', roles: ['ADMIN', 'MANAGER', 'CASHIER'] },
   { href: '/dashboard/holds', label: 'Holds', roles: ['ADMIN', 'MANAGER'] },
   { href: '/dashboard/reports', label: 'Reports', roles: ['ADMIN', 'MANAGER', 'AUDITOR'] },
 ]

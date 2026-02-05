@@ -1,6 +1,7 @@
 'use server'
 
 import { prisma } from '@/lib/db'
+import { PayoutType } from '@prisma/client'
 import { revalidatePath } from 'next/cache'
 
 export async function createIntakeItem(formData: FormData): Promise<{ success: boolean; itemId?: string; error?: string }> {
@@ -16,6 +17,11 @@ export async function createIntakeItem(formData: FormData): Promise<{ success: b
   const costStr = formData.get('cost') as string
   const locationId = formData.get('locationId') as string
   const subStatusStr = formData.get('subStatus') as string || null
+  const payoutTypeStr = formData.get('payoutType') as string || null
+  const payoutMethod = formData.get('payoutMethod') as string || null
+  const consignmentSplitStr = formData.get('consignmentSplit') as string || null
+  const consignorName = formData.get('consignorName') as string || null
+  const consignorContact = formData.get('consignorContact') as string || null
 
   if (!sku || !title || !priceStr || !locationId) {
     return { success: false, error: 'SKU, title, price, and location are required' }
@@ -28,6 +34,7 @@ export async function createIntakeItem(formData: FormData): Promise<{ success: b
 
   const price = parseFloat(priceStr)
   const cost = costStr ? parseFloat(costStr) : null
+  const consignmentSplit = consignmentSplitStr ? parseFloat(consignmentSplitStr) : null
 
   let photos: string[] | null = null
   try {
@@ -40,6 +47,9 @@ export async function createIntakeItem(formData: FormData): Promise<{ success: b
   }
 
   const subStatus = subStatusStr === 'BACKROOM' || subStatusStr === 'FLOOR' ? subStatusStr : null
+  const payoutType = payoutTypeStr && ['CONSIGNMENT', 'BUY_OUTRIGHT', 'TRADE_IN'].includes(payoutTypeStr) 
+    ? payoutTypeStr as PayoutType 
+    : null
 
   const item = await prisma.item.create({
     data: {
@@ -53,6 +63,11 @@ export async function createIntakeItem(formData: FormData): Promise<{ success: b
       photos,
       price,
       cost,
+      payoutType,
+      payoutMethod,
+      consignmentSplit,
+      consignorName,
+      consignorContact,
       status: 'IN_STOCK',
       subStatus,
       locationId,
@@ -70,6 +85,10 @@ export async function createIntakeItem(formData: FormData): Promise<{ success: b
         hasAuthNotes: !!authenticationNotes,
         photoCount: photos?.length || 0,
         subStatus,
+        payoutType,
+        payoutMethod,
+        consignmentSplit,
+        consignorName: consignorName ? '[recorded]' : null,
       },
     },
   })

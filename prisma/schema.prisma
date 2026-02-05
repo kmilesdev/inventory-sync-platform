@@ -50,6 +50,11 @@ model Item {
   photos                  Json?
   price                   Decimal         @db.Decimal(10, 2)
   cost                    Decimal?        @db.Decimal(10, 2)
+  payoutType              PayoutType?
+  consignmentSplit        Decimal?        @db.Decimal(5, 2)
+  payoutMethod            String?
+  consignorName           String?
+  consignorContact        String?
   status                  ItemStatus      @default(IN_STOCK)
   subStatus               ItemSubStatus?
   locationId              String
@@ -70,6 +75,12 @@ model Item {
   @@index([externalProductId])
   @@index([externalInventoryItemId])
   @@index([category])
+}
+
+enum PayoutType {
+  CONSIGNMENT
+  BUY_OUTRIGHT
+  TRADE_IN
 }
 
 model InventoryEvent {

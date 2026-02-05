@@ -67,6 +67,16 @@ See `.env.example` for all available variables. Config is validated at startup v
 
 ## Recent Changes
 
+- 2026-02-05: Workflow UIs for intake, transfers, and returns
+  - Intake form enhanced with payout terms (consignment split, payout method, consignor info)
+  - PayoutType enum added: CONSIGNMENT, BUY_OUTRIGHT, TRADE_IN
+  - Returns page at /dashboard/returns with return reasons and outcome selection
+  - Return outcomes: RESTOCKED (back in stock), DAMAGED, REFURBISH (backroom)
+  - Full audit trail for returns with reason, outcome, and processor info
+  - Transfers enhanced with chain-of-custody detail view at /dashboard/transfers/[id]
+  - Custody timeline shows TRANSFERRED_OUT and TRANSFERRED_IN events with timestamps
+  - Navigation updated to include Returns link for ADMIN/MANAGER/CASHIER roles
+
 - 2026-02-05: Enhanced hold system with policies and manager override
   - Hold model extended with channel (ONLINE/IN_STORE/PHONE), source, and userId fields
   - Configurable hold policies: FIRST_ACTION_WINS (default), IN_STORE_WINS

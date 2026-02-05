@@ -28,11 +28,27 @@ const CATEGORIES = [
   'Other',
 ]
 
+const PAYOUT_TYPES = [
+  { value: 'CONSIGNMENT', label: 'Consignment' },
+  { value: 'BUY_OUTRIGHT', label: 'Buy Outright' },
+  { value: 'TRADE_IN', label: 'Trade-In' },
+]
+
+const PAYOUT_METHODS = [
+  { value: 'CASH', label: 'Cash' },
+  { value: 'CHECK', label: 'Check' },
+  { value: 'VENMO', label: 'Venmo' },
+  { value: 'PAYPAL', label: 'PayPal' },
+  { value: 'ZELLE', label: 'Zelle' },
+  { value: 'STORE_CREDIT', label: 'Store Credit' },
+]
+
 export default function IntakeForm({ locations }: { locations: Location[] }) {
   const router = useRouter()
   const [photoUrls, setPhotoUrls] = useState<string[]>([''])
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [payoutType, setPayoutType] = useState('')
 
   const addPhotoField = () => {
     setPhotoUrls([...photoUrls, ''])
@@ -209,6 +225,80 @@ export default function IntakeForm({ locations }: { locations: Location[] }) {
               placeholder="Authentication details, legit check notes, proof of purchase info..."
             />
           </div>
+        </div>
+      </div>
+
+      <div className="border-t pt-6">
+        <h3 className="text-lg font-medium text-gray-900 mb-4">Payout Terms</h3>
+        
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Payout Type</label>
+            <select
+              name="payoutType"
+              value={payoutType}
+              onChange={(e) => setPayoutType(e.target.value)}
+              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+            >
+              <option value="">Select type</option>
+              {PAYOUT_TYPES.map(type => (
+                <option key={type.value} value={type.value}>{type.label}</option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Payout Method</label>
+            <select
+              name="payoutMethod"
+              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+            >
+              <option value="">Select method</option>
+              {PAYOUT_METHODS.map(method => (
+                <option key={method.value} value={method.value}>{method.label}</option>
+              ))}
+            </select>
+          </div>
+
+          {payoutType === 'CONSIGNMENT' && (
+            <>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Consignment Split (%)
+                </label>
+                <input
+                  type="number"
+                  name="consignmentSplit"
+                  min="0"
+                  max="100"
+                  step="0.5"
+                  placeholder="e.g., 70 (seller gets 70%)"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+                <p className="text-xs text-gray-500 mt-1">Percentage the consignor receives on sale</p>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Consignor Name</label>
+                <input
+                  type="text"
+                  name="consignorName"
+                  placeholder="Full name"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+
+              <div className="md:col-span-2">
+                <label className="block text-sm font-medium text-gray-700 mb-1">Consignor Contact</label>
+                <input
+                  type="text"
+                  name="consignorContact"
+                  placeholder="Email or phone"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+            </>
+          )}
         </div>
       </div>
 

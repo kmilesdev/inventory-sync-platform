@@ -82,7 +82,12 @@ export default async function TransfersPage({
                 {transfers.map((transfer) => (
                   <tr key={transfer.id}>
                     <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
-                      {transfer.item.sku}
+                      <Link
+                        href={`/dashboard/items/${transfer.item.id}`}
+                        className="text-blue-600 hover:text-blue-800"
+                      >
+                        {transfer.item.sku}
+                      </Link>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">
                       {transfer.fromLocation.name}
@@ -98,7 +103,13 @@ export default async function TransfersPage({
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                       {formatDate(transfer.createdAt)}
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm">
+                    <td className="px-6 py-4 whitespace-nowrap text-sm space-x-2">
+                      <Link
+                        href={`/dashboard/transfers/${transfer.id}`}
+                        className="text-blue-600 hover:text-blue-800"
+                      >
+                        View
+                      </Link>
                       {transfer.status === 'IN_TRANSIT' && (
                         <ReceiveButton transferId={transfer.id} />
                       )}
