@@ -11,6 +11,7 @@ const baseNavItems = [
   { href: '/dashboard/transfers', label: 'Transfers', roles: null },
   { href: '/dashboard/returns', label: 'Returns', roles: ['ADMIN', 'MANAGER', 'CASHIER'] },
   { href: '/dashboard/holds', label: 'Holds', roles: ['ADMIN', 'MANAGER'] },
+  { href: '/dashboard/pricing', label: 'Pricing', roles: ['ADMIN', 'MANAGER'] },
   { href: '/dashboard/reports', label: 'Reports', roles: ['ADMIN', 'MANAGER', 'AUDITOR'] },
   { href: '/dashboard/settings/connectors', label: 'Settings', roles: ['ADMIN', 'MANAGER'] },
 ]

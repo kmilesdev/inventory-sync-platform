@@ -19,6 +19,8 @@ model Org {
   driftReports DriftReport[]
   connectorSyncs ConnectorSync[]
   apiKeys   ApiKey[]
+  features  OrgFeature[]
+  channels  Channel[]
 }
 
 model Location {
@@ -70,6 +72,9 @@ model Item {
   holds                   Hold[]
   transfers               Transfer[]
   driftItems              DriftItem[]
+  priceSuggestions        PriceSuggestion[]
+  priceChanges            PriceChange[]
+  listings                ItemListing[]
 
   @@index([locationId])
   @@index([status])
@@ -158,6 +163,8 @@ model User {
   driftReportsResolved DriftReport[]
   driftItemsResolved   DriftItem[]
   holds        Hold[]
+  priceChangeRequests  PriceChange[] @relation("PriceChangeRequester")
+  priceChangeApprovals PriceChange[] @relation("PriceChangeApprover")
 
   @@index([orgId])
 }
@@ -379,4 +386,119 @@ model ApiKey {
 
   @@index([orgId])
   @@index([keyHash])
+}
+
+// Premium Feature Flags per Org
+model OrgFeature {
+  id        String   @id @default(cuid())
+  orgId     String
+  org       Org      @relation(fields: [orgId], references: [id])
+  feature   String
+  enabled   Boolean  @default(false)
+  config    Json?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([orgId, feature])
+  @@index([orgId])
+}
+
+// Premium Module A: Pricing Intelligence
+model PriceSuggestion {
+  id            String   @id @default(cuid())
+  itemId        String
+  item          Item     @relation(fields: [itemId], references: [id])
+  suggestedLow  Decimal  @db.Decimal(10, 2)
+  suggestedHigh Decimal  @db.Decimal(10, 2)
+  confidence    Decimal  @db.Decimal(3, 2)
+  explanation   String
+  basedOnCount  Int
+  avgDaysToSell Int?
+  createdAt     DateTime @default(now())
+
+  @@index([itemId])
+  @@index([createdAt])
+}
+
+model PriceChange {
+  id            String            @id @default(cuid())
+  itemId        String
+  item          Item              @relation(fields: [itemId], references: [id])
+  oldPrice      Decimal           @db.Decimal(10, 2)
+  newPrice      Decimal           @db.Decimal(10, 2)
+  changePercent Decimal           @db.Decimal(5, 2)
+  reason        String?
+  status        PriceChangeStatus @default(PENDING)
+  requestedBy   String
+  requester     User              @relation("PriceChangeRequester", fields: [requestedBy], references: [id])
+  approvedBy    String?
+  approver      User?             @relation("PriceChangeApprover", fields: [approvedBy], references: [id])
+  createdAt     DateTime          @default(now())
+  resolvedAt    DateTime?
+
+  @@index([itemId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+enum PriceChangeStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  AUTO_APPROVED
+}
+
+// Premium Module B: Marketplace Channels
+model Channel {
+  id          String        @id @default(cuid())
+  orgId       String
+  org         Org           @relation(fields: [orgId], references: [id])
+  name        String
+  type        ChannelType
+  enabled     Boolean       @default(true)
+  config      Json?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  listings    ItemListing[]
+
+  @@unique([orgId, type])
+  @@index([orgId])
+}
+
+enum ChannelType {
+  SHOPIFY
+  EBAY
+  STOCKX
+  GOAT
+  MANUAL
+}
+
+model ItemListing {
+  id              String        @id @default(cuid())
+  itemId          String
+  item            Item          @relation(fields: [itemId], references: [id])
+  channelId       String
+  channel         Channel       @relation(fields: [channelId], references: [id])
+  externalId      String?
+  status          ListingStatus @default(DRAFT)
+  listedPrice     Decimal?      @db.Decimal(10, 2)
+  listingUrl      String?
+  lastSyncAt      DateTime?
+  lastError       String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  @@unique([itemId, channelId])
+  @@index([itemId])
+  @@index([channelId])
+  @@index([status])
+}
+
+enum ListingStatus {
+  DRAFT
+  PENDING
+  ACTIVE
+  SOLD
+  ENDED
+  ERROR
 }

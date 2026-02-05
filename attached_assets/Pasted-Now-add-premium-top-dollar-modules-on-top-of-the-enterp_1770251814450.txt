@@ -1,0 +1,76 @@
+Now add premium “top-dollar” modules on top of the enterprise upgrade.
+Keep changes incremental and always keep the app running after each module.
+
+Rules:
+
+Before each module: list only the files you’ll touch.
+
+After each module: give a quick run checklist + how to verify in UI.
+
+Use feature flags so premium modules can be enabled/disabled per org.
+
+Premium Module A: AI pricing intelligence (practical, not hype)
+
+Build a “Pricing Suggestions” feature that uses our historical data:
+
+Inputs: category, brand/model, size, condition, location, days-to-sell history, sell-through, seasonality (basic)
+
+Output: suggested price range + confidence score + explanation (“similar items sold in X days at $Y”)
+
+Start with a statistical baseline (median/percentiles + weighted recency) before adding ML
+
+UI: pricing panel on Item detail + bulk repricing suggestions list
+
+Audit all price changes + require MANAGER approval when change > X%
+
+Premium Module B: Marketplace syndication (multi-channel) + conflict prevention
+
+Add a “Channels” system:
+
+Channels: Shopify, eBay (scaffold), StockX (scaffold), GOAT (scaffold)
+
+For now, implement Shopify fully; others can be stubs with clear interfaces
+
+Ensure ONE-SALE logic:
+
+If item sells on any channel → immediately mark SOLD everywhere
+
+Add a reconciliation job to catch missed events
+
+UI: channel listing status per item + errors + retry
+
+Premium Module C: Mobile intake mode + barcode scanning support
+
+Add a mobile-friendly intake screen:
+
+Large buttons, camera/photo flow (URL upload acceptable)
+
+Generate QR/barcode for itemId
+
+Add a simple “scan input” mode that accepts a barcode/QR string and pulls the item
+
+Print label page stays, but add a “mobile label preview”
+
+Premium Module D: Compliance-grade audit / tamper-evident logs
+
+Make audit logs tamper-evident:
+
+Hash-chain the InventoryEvent rows (prevHash + currentHash)
+
+Expose an “Audit Integrity Check” admin tool that verifies the chain
+
+Store “who/why” for overrides, price approvals, reconciliation fixes
+
+Premium Module E: Advanced security & enterprise readiness
+
+Add:
+
+SSO-ready scaffolding (OIDC/SAML placeholders)
+
+Granular permission editor (ADMIN can customize role permissions per org)
+
+IP allowlist option per org (simple middleware)
+
+Data retention/export tools (export org data to ZIP/JSON)
+
+Implement these modules in order A → E.

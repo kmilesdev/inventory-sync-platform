@@ -2,6 +2,9 @@ import { prisma } from '@/lib/db'
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import { ItemStatus } from '@prisma/client'
+import { getCurrentUser } from '@/lib/auth'
+import { isFeatureEnabled, PREMIUM_FEATURES } from '@/lib/featureFlags'
+import { PricingPanel } from './pricing-panel'
 
 function getStatusColor(status: ItemStatus): string {
   switch (status) {
@@ -30,6 +33,8 @@ export default async function ItemDetailPage({
   params: Promise<{ id: string }>
 }) {
   const { id } = await params
+  const user = await getCurrentUser()
+  const pricingEnabled = user ? await isFeatureEnabled(user.orgId, PREMIUM_FEATURES.PRICING_INTELLIGENCE) : false
 
   const item = await prisma.item.findUnique({
     where: { id },
@@ -186,6 +191,12 @@ export default async function ItemDetailPage({
               )}
             </div>
           </div>
+
+          <PricingPanel
+            itemId={item.id}
+            currentPrice={Number(item.price)}
+            featureEnabled={pricingEnabled}
+          />
         </div>
       </div>
     </div>
