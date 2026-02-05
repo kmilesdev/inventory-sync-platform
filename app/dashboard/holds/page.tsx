@@ -1,6 +1,8 @@
 import { prisma } from '@/lib/db'
 import Link from 'next/link'
 import { ReleaseButton } from './release-button'
+import { OverrideButton } from './override-button'
+import { getConfig } from '@/lib/config'
 
 async function getActiveHolds() {
   return prisma.hold.findMany({
@@ -9,9 +11,23 @@ async function getActiveHolds() {
       item: {
         include: { location: true },
       },
+      user: { select: { name: true, email: true } },
     },
     orderBy: { expiresAt: 'asc' },
   })
+}
+
+function getChannelBadge(channel: string) {
+  const colors: Record<string, string> = {
+    ONLINE: 'bg-blue-100 text-blue-800',
+    IN_STORE: 'bg-green-100 text-green-800',
+    PHONE: 'bg-purple-100 text-purple-800',
+  }
+  return (
+    <span className={`px-2 py-1 text-xs font-medium rounded-full ${colors[channel] || 'bg-gray-100'}`}>
+      {channel.replace('_', ' ')}
+    </span>
+  )
 }
 
 async function getExpiredHolds() {
@@ -56,9 +72,17 @@ export default async function HoldsPage() {
     getExpiredHolds(),
   ])
 
+  const config = getConfig()
+  const currentPolicy = config.inventory.holdPolicy
+
   return (
     <div>
-      <h2 className="text-lg font-medium text-gray-900 mb-4">Active Holds</h2>
+      <div className="flex items-center justify-between mb-4">
+        <h2 className="text-lg font-medium text-gray-900">Active Holds</h2>
+        <div className="text-sm text-gray-500">
+          Policy: <span className="font-medium text-gray-700">{currentPolicy.replace(/_/g, ' ')}</span>
+        </div>
+      </div>
 
       <div className="bg-white rounded-lg shadow overflow-hidden mb-8">
         <table className="min-w-full divide-y divide-gray-200">
@@ -66,10 +90,11 @@ export default async function HoldsPage() {
             <tr>
               <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Item</th>
               <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Location</th>
+              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Channel</th>
               <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Reason</th>
               <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Expires</th>
               <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Time Left</th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Action</th>
+              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-200">
@@ -87,6 +112,14 @@ export default async function HoldsPage() {
                 <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">
                   {hold.item.location.name}
                 </td>
+                <td className="px-6 py-4 whitespace-nowrap text-sm">
+                  {getChannelBadge(hold.channel)}
+                  {hold.user && (
+                    <div className="text-gray-400 text-xs mt-1">
+                      {hold.user.name || hold.user.email}
+                    </div>
+                  )}
+                </td>
                 <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">
                   {hold.reason || '-'}
                 </td>
@@ -100,12 +133,13 @@ export default async function HoldsPage() {
                 </td>
                 <td className="px-6 py-4 whitespace-nowrap text-sm">
                   <ReleaseButton itemId={hold.itemId} />
+                  <OverrideButton itemId={hold.itemId} holdChannel={hold.channel} />
                 </td>
               </tr>
             ))}
             {activeHolds.length === 0 && (
               <tr>
-                <td colSpan={6} className="px-6 py-8 text-center text-sm text-gray-500">
+                <td colSpan={7} className="px-6 py-8 text-center text-sm text-gray-500">
                   No active holds
                 </td>
               </tr>

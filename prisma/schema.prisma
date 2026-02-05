@@ -92,15 +92,26 @@ model InventoryEvent {
 }
 
 model Hold {
-  id        String   @id @default(cuid())
+  id        String      @id @default(cuid())
   itemId    String
-  item      Item     @relation(fields: [itemId], references: [id])
+  item      Item        @relation(fields: [itemId], references: [id])
   expiresAt DateTime
   reason    String?
-  createdAt DateTime @default(now())
+  channel   HoldChannel @default(ONLINE)
+  source    String?
+  userId    String?
+  user      User?       @relation(fields: [userId], references: [id])
+  createdAt DateTime    @default(now())
 
   @@index([itemId])
   @@index([expiresAt])
+  @@index([channel])
+}
+
+enum HoldChannel {
+  ONLINE
+  IN_STORE
+  PHONE
 }
 
 model Transfer {
@@ -133,6 +144,7 @@ model User {
   updatedAt    DateTime @updatedAt
   driftReportsResolved DriftReport[]
   driftItemsResolved   DriftItem[]
+  holds        Hold[]
 
   @@index([orgId])
 }
