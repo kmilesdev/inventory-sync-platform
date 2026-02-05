@@ -5,6 +5,7 @@ modules = ["nodejs-20", "postgresql-16"]
 
 [nix]
 channel = "stable-24_05"
+packages = ["gh"]
 
 [gitHubImport]
 requiredFiles = [".replit", "replit.nix", ".config"]
