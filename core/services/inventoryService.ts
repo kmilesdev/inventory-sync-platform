@@ -1,6 +1,6 @@
 import { prisma } from '@/lib/db'
 import { withItemLock } from '@/lib/redis'
-import { ItemStatus, InventoryEventType } from '@prisma/client'
+import { ItemStatus, InventoryEventType, HoldChannel } from '@prisma/client'
 import { getConfig, HoldPolicy } from '@/lib/config'
 import { checkIdempotency } from '@/lib/idempotency'
 import { logger } from '@/lib/logger'
@@ -28,9 +28,10 @@ export interface UpdateItemInput {
 }
 
 export interface SellOptions {
-  channel?: string
+  channel?: HoldChannel
   source?: string
   isManagerOverride?: boolean
+  overrideReason?: string
   metadata?: Record<string, unknown>
   idempotencyKey?: string
 }
@@ -54,24 +55,40 @@ function getHoldPolicy(): HoldPolicy {
 }
 
 function canSellReservedItem(
-  holdChannel: string | undefined,
-  sellChannel: string | undefined,
+  holdChannel: HoldChannel | undefined,
+  sellChannel: HoldChannel | undefined,
   isManagerOverride: boolean,
   policy: HoldPolicy
-): boolean {
+): { canSell: boolean; reason?: string } {
   if (isManagerOverride) {
-    return true
+    return { canSell: true, reason: 'Manager override' }
   }
 
   if (policy === 'FIRST_ACTION_WINS') {
-    return holdChannel === sellChannel || !holdChannel
+    if (holdChannel === sellChannel || !holdChannel) {
+      return { canSell: true }
+    }
+    return { 
+      canSell: false, 
+      reason: `First action wins: hold channel ${holdChannel} != sell channel ${sellChannel}` 
+    }
   }
 
   if (policy === 'IN_STORE_WINS') {
-    return sellChannel === 'in_store'
+    if (sellChannel === HoldChannel.IN_STORE && 
+        (holdChannel === HoldChannel.ONLINE || holdChannel === HoldChannel.PHONE)) {
+      return { canSell: true, reason: 'In-store sale overrides online/phone hold' }
+    }
+    if (sellChannel === holdChannel) {
+      return { canSell: true }
+    }
+    return { 
+      canSell: false, 
+      reason: `In-store wins policy: cannot override ${holdChannel} hold with ${sellChannel}` 
+    }
   }
 
-  return false
+  return { canSell: false, reason: 'Unknown policy' }
 }
 
 export const inventoryService = {
@@ -153,6 +170,9 @@ export const inventoryService = {
           return item
         }
 
+        let policyDecision: { canSell: boolean; reason?: string } = { canSell: true }
+        let overriddenHold: { id: string; channel: HoldChannel; userId: string | null } | null = null
+
         if (item.status === ItemStatus.RESERVED) {
           const activeHold = await tx.hold.findFirst({
             where: {
@@ -162,27 +182,25 @@ export const inventoryService = {
           })
 
           if (activeHold) {
-            const holdMetadata = await tx.inventoryEvent.findFirst({
-              where: {
-                itemId,
-                type: InventoryEventType.RESERVED,
-              },
-              orderBy: { createdAt: 'desc' },
-            })
-
-            const holdChannel = (holdMetadata?.metadata as Record<string, unknown>)?.channel as string | undefined
-            const canSell = canSellReservedItem(
-              holdChannel,
+            policyDecision = canSellReservedItem(
+              activeHold.channel,
               options?.channel,
               options?.isManagerOverride || false,
               policy
             )
 
-            if (!canSell) {
+            if (!policyDecision.canSell) {
               throw new Error(
-                `Cannot sell reserved item. Hold channel: ${holdChannel || 'unknown'}, ` +
-                `Sell channel: ${options?.channel || 'unknown'}, Policy: ${policy}`
+                `Cannot sell reserved item. Hold channel: ${activeHold.channel}, ` +
+                `Sell channel: ${options?.channel || 'unknown'}, Policy: ${policy}. ` +
+                `Reason: ${policyDecision.reason}`
               )
+            }
+
+            overriddenHold = {
+              id: activeHold.id,
+              channel: activeHold.channel,
+              userId: activeHold.userId,
             }
           }
         }
@@ -210,7 +228,10 @@ export const inventoryService = {
             metadata: {
               channel: options?.channel,
               isManagerOverride: options?.isManagerOverride,
+              overrideReason: options?.overrideReason,
               policy,
+              policyDecisionReason: policyDecision.reason,
+              overriddenHold: overriddenHold,
               ...options?.metadata,
             },
           },

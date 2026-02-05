@@ -151,13 +151,23 @@ export const holdService = {
     }
 
     if (policy === 'IN_STORE_WINS') {
-      if (sellChannel === HoldChannel.IN_STORE && activeHold.channel === HoldChannel.ONLINE) {
+      if (sellChannel === HoldChannel.IN_STORE && 
+          (activeHold.channel === HoldChannel.ONLINE || activeHold.channel === HoldChannel.PHONE)) {
         return {
           canSell: true,
           blocked: false,
           holdId: activeHold.id,
           holdChannel: activeHold.channel,
-          reason: 'In-store sale overrides online hold per policy',
+          reason: 'In-store sale overrides online/phone hold per policy',
+        }
+      }
+
+      if (sellChannel === activeHold.channel) {
+        return {
+          canSell: true,
+          blocked: false,
+          holdId: activeHold.id,
+          holdChannel: activeHold.channel,
         }
       }
 

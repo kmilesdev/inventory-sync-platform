@@ -67,6 +67,17 @@ See `.env.example` for all available variables. Config is validated at startup v
 
 ## Recent Changes
 
+- 2026-02-05: Enhanced hold system with policies and manager override
+  - Hold model extended with channel (ONLINE/IN_STORE/PHONE), source, and userId fields
+  - Configurable hold policies: FIRST_ACTION_WINS (default), IN_STORE_WINS
+  - IN_STORE_WINS allows in-store sales to override online/phone holds
+  - Manager override with required reason, fully audited in inventory event ledger
+  - checkSellPermission() in holdService validates against active holds and policy
+  - inventoryService.markSold() enforces policy before allowing sale of reserved items
+  - Holds UI shows channel badge, policy indicator, and override button with modal
+  - Override actions recorded with overrideType, overrideReason, overriddenBy in metadata
+  - Default hold TTL: 15 minutes
+
 - 2026-02-05: Reconciliation system with drift reports
   - Added DriftReport and DriftItem models to store reconciliation results
   - Created reconcileService methods: createDriftReport, getDriftReports, approveDriftFix
