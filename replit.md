@@ -67,6 +67,17 @@ See `.env.example` for all available variables. Config is validated at startup v
 
 ## Recent Changes
 
+- 2026-02-05: Connectors Settings and API Keys
+  - Connector settings page at /dashboard/settings/connectors with status, last sync, and error display
+  - Shopify connector fully implemented with sync actions (locations, items, full)
+  - ConnectorSync model tracks sync status, last sync time, and results per org
+  - API key management at /dashboard/settings/api-keys for ADMIN users
+  - ApiKey model with hashed keys, scoped permissions, and expiration support
+  - Public REST API v1 with read-only endpoints: /api/v1/items, /api/v1/locations, /api/v1/inventory
+  - API authentication via Bearer token with permission checking
+  - Enhanced health check at /api/health with latency metrics and structured logging
+  - Navigation updated with Settings link for ADMIN/MANAGER roles
+
 - 2026-02-05: Executive Analytics Dashboards
   - New executive dashboard at /dashboard/reports/executive with comprehensive metrics
   - Filterable by date range, location, and category

@@ -12,6 +12,7 @@ const baseNavItems = [
   { href: '/dashboard/returns', label: 'Returns', roles: ['ADMIN', 'MANAGER', 'CASHIER'] },
   { href: '/dashboard/holds', label: 'Holds', roles: ['ADMIN', 'MANAGER'] },
   { href: '/dashboard/reports', label: 'Reports', roles: ['ADMIN', 'MANAGER', 'AUDITOR'] },
+  { href: '/dashboard/settings/connectors', label: 'Settings', roles: ['ADMIN', 'MANAGER'] },
 ]
 
 export default async function DashboardLayout({

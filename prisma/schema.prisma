@@ -17,6 +17,8 @@ model Org {
   locations Location[]
   webhookEvents WebhookEvent[]
   driftReports DriftReport[]
+  connectorSyncs ConnectorSync[]
+  apiKeys   ApiKey[]
 }
 
 model Location {
@@ -335,4 +337,46 @@ enum DriftItemStatus {
   APPROVED
   REJECTED
   FIXED
+}
+
+model ConnectorSync {
+  id            String          @id @default(cuid())
+  connectorName String
+  orgId         String
+  org           Org             @relation(fields: [orgId], references: [id])
+  status        ConnectorStatus @default(INACTIVE)
+  lastSyncAt    DateTime?
+  lastSyncResult Json?
+  lastError     String?
+  enabled       Boolean         @default(true)
+  config        Json?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  @@unique([connectorName, orgId])
+  @@index([orgId])
+}
+
+enum ConnectorStatus {
+  INACTIVE
+  SYNCING
+  ACTIVE
+  ERROR
+}
+
+model ApiKey {
+  id          String      @id @default(cuid())
+  name        String
+  keyHash     String      @unique
+  keyPrefix   String
+  orgId       String
+  org         Org         @relation(fields: [orgId], references: [id])
+  permissions String[]
+  expiresAt   DateTime?
+  lastUsedAt  DateTime?
+  createdAt   DateTime    @default(now())
+  revokedAt   DateTime?
+
+  @@index([orgId])
+  @@index([keyHash])
 }
