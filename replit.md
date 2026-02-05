@@ -67,6 +67,17 @@ See `.env.example` for all available variables. Config is validated at startup v
 
 ## Recent Changes
 
+- 2026-02-05: Executive Analytics Dashboards
+  - New executive dashboard at /dashboard/reports/executive with comprehensive metrics
+  - Filterable by date range, location, and category
+  - Sell-through rate by location and category with visual indicators
+  - Average days-to-sell by category with min/max ranges
+  - Estimated margin analysis (price - cost/payout) with consignment split calculations
+  - Shrink indicators: inventory adjustments, missing transfers (>7 days), unusual refunds
+  - Double-sell prevention counter with saved revenue estimate
+  - CSV export endpoint at /api/analytics/export with all metrics
+  - Summary cards showing total items, sold, revenue, margin, sell-through, and avg days
+
 - 2026-02-05: Workflow UIs for intake, transfers, and returns
   - Intake form enhanced with payout terms (consignment split, payout method, consignor info)
   - PayoutType enum added: CONSIGNMENT, BUY_OUTRIGHT, TRADE_IN

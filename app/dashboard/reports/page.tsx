@@ -138,6 +138,12 @@ export default async function ReportsPage() {
         <h2 className="text-lg font-medium text-gray-900">Reports</h2>
         <div className="flex gap-4">
           <Link
+            href="/dashboard/reports/executive"
+            className="px-3 py-1.5 bg-blue-600 text-white text-sm font-medium rounded-md hover:bg-blue-700"
+          >
+            Executive Dashboard
+          </Link>
+          <Link
             href="/dashboard/reports/drift"
             className="text-sm text-blue-600 hover:text-blue-800"
           >
