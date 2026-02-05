@@ -136,12 +136,20 @@ export default async function ReportsPage() {
     <div className="space-y-8">
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-medium text-gray-900">Reports</h2>
-        <Link
-          href="/dashboard/reports/audit"
-          className="text-sm text-blue-600 hover:text-blue-800"
-        >
-          View Full Audit Log &rarr;
-        </Link>
+        <div className="flex gap-4">
+          <Link
+            href="/dashboard/reports/drift"
+            className="text-sm text-blue-600 hover:text-blue-800"
+          >
+            Drift Reports &rarr;
+          </Link>
+          <Link
+            href="/dashboard/reports/audit"
+            className="text-sm text-blue-600 hover:text-blue-800"
+          >
+            Audit Log &rarr;
+          </Link>
+        </div>
       </div>
 
       <div className="bg-white rounded-lg shadow p-6">

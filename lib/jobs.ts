@@ -69,7 +69,57 @@ const jobs: Job[] = [
         })
 
         if (result.mismatched > 0 || result.missingLocal > 0 || result.missingExternal > 0) {
-          logger.warn('Reconciliation found discrepancies', {
+          const { reconcileService } = await import('@/core/services/reconcileService')
+          
+          const org = await prisma.org.findFirst()
+          if (!org) {
+            logger.error('No org found for drift report')
+            return
+          }
+
+          type DriftIssueType = 'QUANTITY_MISMATCH' | 'MISSING_LOCAL' | 'MISSING_EXTERNAL' | 'STATUS_MISMATCH'
+          
+          const details = result.details.map(d => {
+            let issueType: DriftIssueType = 'STATUS_MISMATCH'
+            let suggestedFix: string | undefined
+            let externalQty: number | undefined
+
+            if (d.issue?.includes('not found in Shopify')) {
+              issueType = 'MISSING_EXTERNAL'
+              suggestedFix = 'Mark item as sold or remove from inventory'
+            } else if (d.issue?.includes('not in local database')) {
+              issueType = 'MISSING_LOCAL'
+              suggestedFix = 'Import item from Shopify or ignore'
+            } else if (d.issue?.includes('Quantity mismatch')) {
+              issueType = 'QUANTITY_MISMATCH'
+              const match = d.issue.match(/external=(\d+)/)
+              externalQty = match ? parseInt(match[1]) : undefined
+              suggestedFix = externalQty === 0 ? 'Mark item as sold' : 'Mark item as in stock'
+            }
+
+            return {
+              itemId: d.itemId,
+              externalId: d.externalId,
+              issueType,
+              description: d.issue || 'Unknown issue',
+              suggestedFix,
+              externalQty,
+            }
+          })
+
+          await reconcileService.createDriftReport(
+            org.id,
+            'shopify',
+            {
+              matched: result.matched,
+              mismatched: result.mismatched,
+              missingLocal: result.missingLocal,
+              missingExternal: result.missingExternal,
+            },
+            details
+          )
+
+          logger.warn('Reconciliation found discrepancies - drift report created', {
             details: result.details.slice(0, 10),
           })
         }

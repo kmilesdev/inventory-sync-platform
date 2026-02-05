@@ -67,6 +67,15 @@ See `.env.example` for all available variables. Config is validated at startup v
 
 ## Recent Changes
 
+- 2026-02-05: Reconciliation system with drift reports
+  - Added DriftReport and DriftItem models to store reconciliation results
+  - Created reconcileService methods: createDriftReport, getDriftReports, approveDriftFix
+  - Drift Report UI at /dashboard/reports/drift with mismatch list and approve/reject buttons
+  - Manual reconciliation trigger via POST /api/reconcile
+  - Nightly cron job saves drift reports when discrepancies found
+  - Fixes applied as ledger events (ADJUSTED type) with idempotencyKey
+  - MANAGER/ADMIN can approve, reject, or ignore drift items
+
 - 2026-02-04: Step 2 - Inventory ledger + idempotency + webhook dedupe
   - InventoryEvent has unique idempotencyKey field for deduplication
   - lib/idempotency.ts provides checkIdempotency, withIdempotency helpers
