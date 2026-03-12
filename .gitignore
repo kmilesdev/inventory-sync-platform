@@ -39,3 +39,35 @@ prisma/*.db-journal
 
 # Cache
 .cache/
+
+# ---- Secrets ----
+.env
+.env.*
+*.pem
+*.key
+
+# ---- Node ----
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# ---- Build output ----
+dist/
+build/
+coverage/
+
+# ---- Replit / generated ----
+.replit
+replit.md
+.replit_integration_files/
+attached_assets/
+.fileuploads/
+.upm/
+.cache/
+.config/
+.local/
+
+# ---- OS ----
+.DS_Store
